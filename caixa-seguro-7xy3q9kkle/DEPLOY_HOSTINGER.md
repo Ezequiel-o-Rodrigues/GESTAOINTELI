@@ -98,6 +98,13 @@ de usuário e adiciona à comanda os dados de cliente, mesa e usuário responsá
 Cadastre contas com perfil **Garçom** na Administração; elas não recebem acesso
 ao caixa, estoque, relatórios ou administração.
 
+## Preparação das modalidades de gorjeta
+
+Antes de enviar a versão da Administração com a preferência de modalidade,
+execute `migracao_modalidade_gorjeta.sql` no banco do sistema. A configuração
+salva Global, Por Mesa ou Pessoal para uso futuro; nesta etapa, ela não altera
+o cálculo atual nem os fechamentos históricos.
+
 ## Migrações do cardápio integrado
 
 Antes de enviar a versão que consulta o cardápio público, faça um backup completo do banco e dos arquivos de imagem. No banco usado pelo sistema de caixa, execute `migracao_cardapio_integrado.sql` no phpMyAdmin. O script cria a tabela de opções se estiver ausente e adiciona os campos públicos apenas se ainda não existirem, podendo ser reaplicado com segurança.

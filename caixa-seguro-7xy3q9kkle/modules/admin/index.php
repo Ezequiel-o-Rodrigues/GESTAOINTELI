@@ -26,7 +26,7 @@ $action = $_POST['action'] ?? '';
 // Handlers: salvar/atualizar usuário, alternar ativo, deletar
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
-        if (in_array($action, ['save_user', 'toggle_user', 'delete_user', 'save_commission', 'toggle_mapa_mesas'], true)
+        if (in_array($action, ['save_user', 'toggle_user', 'delete_user', 'save_commission', 'save_tip_distribution_mode', 'toggle_mapa_mesas'], true)
             && !hash_equals($_SESSION['csrf_admin_user'], (string) ($_POST['csrf_token'] ?? ''))) {
             throw new Exception('A sessão do formulário expirou. Atualize a página e tente novamente.');
         }
@@ -156,6 +156,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
+        if ($action === 'save_tip_distribution_mode') {
+            $mode = (string) ($_POST['tip_distribution_mode'] ?? '');
+            if (!in_array($mode, ['global', 'mesa', 'pessoal'], true)) {
+                throw new Exception('Selecione uma modalidade válida para a gorjeta.');
+            }
+
+            $stmt = $db->prepare(
+                "INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES ('tip_distribution_mode', ?, 'Modalidade de distribuição da gorjeta')
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()"
+            );
+            $stmt->execute([$mode]);
+            $_SESSION['sucesso'] = 'Modalidade de distribuição salva como preferência. A apuração atual da gorjeta não foi alterada.';
+            header('Location: index.php');
+            exit;
+        }
+
         if ($action === 'save_garcom') {
             $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
             $nome = trim($_POST['nome'] ?? '');
@@ -225,6 +242,7 @@ $garcons = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $current_commission = 0.03;
 $service_fee_enabled = false;
 $usar_mapa_mesas = false;
+$tip_distribution_mode = 'pessoal';
 $commission_config_error = '';
 try {
     $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'commission_rate'");
@@ -250,6 +268,13 @@ try {
     $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'usar_mapa_mesas'");
     $stmt->execute();
     $usar_mapa_mesas = $stmt->fetchColumn() === '1';
+
+    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'tip_distribution_mode'");
+    $stmt->execute();
+    $savedTipDistributionMode = $stmt->fetchColumn();
+    if (in_array($savedTipDistributionMode, ['global', 'mesa', 'pessoal'], true)) {
+        $tip_distribution_mode = $savedTipDistributionMode;
+    }
 } catch (Exception $e) {
     error_log('Erro ao carregar configurações de comissão: ' . $e->getMessage());
     $commission_config_error = 'Não foi possível carregar as configurações de comissão. Verifique a migração do banco e tente novamente.';
@@ -430,6 +455,28 @@ require_once '../../includes/header.php';
                 </div>
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar configuração</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h5 card-title"><i class="bi bi-people-fill" aria-hidden="true"></i> Modalidade de distribuição da gorjeta</h2>
+            <p class="text-muted">Esta preferência será usada quando as novas regras de distribuição forem ativadas. Até lá, o cálculo atual permanece inalterado.</p>
+            <form method="POST" class="row g-3">
+                <input type="hidden" name="action" value="save_tip_distribution_mode">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                <div class="col-md-8">
+                    <label for="tip_distribution_mode" class="form-label">Modalidade desejada</label>
+                    <select class="form-select" id="tip_distribution_mode" name="tip_distribution_mode" required>
+                        <option value="global" <?= $tip_distribution_mode === 'global' ? 'selected' : '' ?>>Global — rateio igualitário</option>
+                        <option value="mesa" <?= $tip_distribution_mode === 'mesa' ? 'selected' : '' ?>>Por Mesa — titular da comanda</option>
+                        <option value="pessoal" <?= $tip_distribution_mode === 'pessoal' ? 'selected' : '' ?>>Pessoal — por item lançado</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar preferência</button>
                 </div>
             </form>
         </div>
