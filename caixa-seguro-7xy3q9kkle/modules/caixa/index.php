@@ -560,6 +560,15 @@ try {
     <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('caixa/caixa.css'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/caixa.css') ?>">
 </head>
 <body class="cash-register">
+    <script>
+        try {
+            if (localStorage.getItem('cash-register-theme') === 'dark') {
+                document.body.classList.add('dark-theme');
+            }
+        } catch (error) {
+            console.warn('Não foi possível carregar a preferência de tema do caixa.', error);
+        }
+    </script>
     <!-- CABEÇALHO -->
     <div id="react-app" data-screen="cash-header" data-home-url="<?= htmlspecialchars(PathConfig::url('index.php'), ENT_QUOTES, 'UTF-8') ?>" data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"></div>
 

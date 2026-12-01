@@ -105,6 +105,37 @@ body.cash-register .dashboard-brand-subtitle {
     color: #fff;
 }
 
+.cash-theme-toggle {
+    display: inline-flex;
+    min-height: 40px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid rgba(203, 213, 225, 0.3);
+    border-radius: 9px;
+    background: transparent;
+    color: #e2e8f0;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.cash-theme-toggle:hover,
+.cash-theme-toggle:focus-visible {
+    border-color: rgba(251, 146, 60, 0.75);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+}
+
+.cash-theme-toggle:focus-visible {
+    outline: 3px solid rgba(249, 115, 22, 0.4);
+    outline-offset: 2px;
+}
+
 body.cash-register .comanda-horizontal {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -849,6 +880,17 @@ body.cash-register .btn-garcom:focus-visible {
         font-size: 0;
     }
 
+    .cash-theme-toggle {
+        width: 38px;
+        min-height: 38px;
+        padding: 0;
+        font-size: 0;
+    }
+
+    .cash-theme-toggle .bi {
+        font-size: 1rem;
+    }
+
     .cash-home-link .bi {
         margin: 0;
         font-size: 1rem;
@@ -944,4 +986,145 @@ body.cash-register .btn-garcom:focus-visible {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
     }
+}
+
+body.cash-register.dark-theme {
+    background: #0b1120;
+    color: #e2e8f0;
+    color-scheme: dark;
+}
+
+body.cash-register.dark-theme .comanda-horizontal,
+body.cash-register.dark-theme .filtros-container,
+body.cash-register.dark-theme .produto-card,
+body.cash-register.dark-theme .produto-card[data-produto-categoria],
+body.cash-register.dark-theme .cash-modal-card,
+body.cash-register.dark-theme .open-orders-panel {
+    border-color: #334155;
+    background: #172033;
+    color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .comanda-horizontal {
+    box-shadow: 0 5px 16px rgba(0, 0, 0, 0.2);
+}
+
+body.cash-register.dark-theme .conteudo-principal {
+    background: #0b1120;
+}
+
+body.cash-register.dark-theme .cash-shift-panel {
+    border-color: #1e40af;
+    background: #172554;
+    color: #dbeafe;
+}
+
+body.cash-register.dark-theme .search-input,
+body.cash-register.dark-theme .categoria-filtro,
+body.cash-register.dark-theme .open-orders-search input,
+body.cash-register.dark-theme .cash-modal-card input,
+body.cash-register.dark-theme .cash-modal-card select,
+body.cash-register.dark-theme .cash-modal-card textarea {
+    border-color: #475569;
+    background: #0f172a;
+    color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .search-input::placeholder,
+body.cash-register.dark-theme .open-orders-search input::placeholder,
+body.cash-register.dark-theme .cash-modal-card input::placeholder,
+body.cash-register.dark-theme .cash-modal-card textarea::placeholder {
+    color: #94a3b8;
+}
+
+body.cash-register.dark-theme .produto-card[data-produto-categoria] {
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.2);
+}
+
+body.cash-register.dark-theme .produto-card:hover {
+    border-color: #c2410c;
+    background: #1e293b;
+}
+
+body.cash-register.dark-theme .produto-nome,
+body.cash-register.dark-theme .produto-card[data-produto-categoria] .produto-nome,
+body.cash-register.dark-theme .total-comanda,
+body.cash-register.dark-theme .open-orders-heading h2,
+body.cash-register.dark-theme .open-order-card strong,
+body.cash-register.dark-theme .cash-modal-title {
+    color: #f1f5f9;
+}
+
+body.cash-register.dark-theme .produto-estoque,
+body.cash-register.dark-theme .cash-order-context,
+body.cash-register.dark-theme .open-orders-empty,
+body.cash-register.dark-theme .open-order-meta,
+body.cash-register.dark-theme .cash-modal-description,
+body.cash-register.dark-theme .cash-modal-total,
+body.cash-register.dark-theme .cash-waiter-name,
+body.cash-register.dark-theme .empty-comanda {
+    color: #94a3b8;
+}
+
+body.cash-register.dark-theme .produto-card[data-produto-categoria] .produto-preco,
+body.cash-register.dark-theme .cash-product-add {
+    color: #fdba74;
+}
+
+body.cash-register.dark-theme .comanda-numero,
+body.cash-register.dark-theme .item-comanda-horizontal,
+body.cash-register.dark-theme .btn-garcom {
+    border-color: #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .btn-orders,
+body.cash-register.dark-theme .cash-button--secondary,
+body.cash-register.dark-theme .open-orders-close,
+body.cash-register.dark-theme .cash-modal-card .btn-outline-secondary {
+    border-color: #475569;
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .btn-orders:hover,
+body.cash-register.dark-theme .cash-button--secondary:hover,
+body.cash-register.dark-theme .open-orders-close:hover,
+body.cash-register.dark-theme .cash-modal-card .btn-outline-secondary:hover {
+    border-color: #64748b;
+    background: #334155;
+    color: #fff;
+}
+
+body.cash-register.dark-theme .btn-garcom:hover,
+body.cash-register.dark-theme .btn-garcom.is-selected,
+body.cash-register.dark-theme .open-order-card:hover,
+body.cash-register.dark-theme .open-order-card.is-selected {
+    border-color: #c2410c;
+    background: #292524;
+    color: #fed7aa;
+}
+
+body.cash-register.dark-theme .open-order-card {
+    border-color: #334155;
+    background: #172033;
+    color: #cbd5e1;
+}
+
+body.cash-register.dark-theme .cash-orders-list,
+body.cash-register.dark-theme .cash-modal-actions {
+    border-color: #334155;
+}
+
+body.cash-register.dark-theme .item-nome {
+    color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .cash-modal-actions {
+    border-top-color: #334155;
+}
+
+body.cash-register.dark-theme .cash-modal-card {
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
 }

@@ -132,6 +132,19 @@
     }
 
     function CashHeaderApp() {
+        const [darkMode, setDarkMode] = React.useState(document.body.classList.contains('dark-theme'));
+
+        function toggleTheme() {
+            const nextDarkMode = !darkMode;
+            document.body.classList.toggle('dark-theme', nextDarkMode);
+            setDarkMode(nextDarkMode);
+            try {
+                localStorage.setItem('cash-register-theme', nextDarkMode ? 'dark' : 'light');
+            } catch (error) {
+                console.warn('Não foi possível salvar a preferência de tema do caixa.', error);
+            }
+        }
+
         return h('div', { className: 'mini-header' },
             h('div', { className: 'mini-header-inner' },
                 h('a', { className: 'dashboard-brand', href: root.dataset.homeUrl },
@@ -140,6 +153,17 @@
                         h('span', { className: 'dashboard-brand-title' }, 'Caixa rápido'),
                         h('span', { className: 'dashboard-brand-subtitle' }, 'Atendimento e comandas')
                     )
+                ),
+                h('button', {
+                    className: 'cash-theme-toggle',
+                    type: 'button',
+                    onClick: toggleTheme,
+                    'aria-pressed': darkMode,
+                    'aria-label': darkMode ? 'Ativar modo claro' : 'Ativar modo escuro',
+                    title: darkMode ? 'Ativar modo claro' : 'Ativar modo escuro'
+                },
+                    h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
+                    h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
                 ),
                 h('a', { className: 'cash-home-link', href: root.dataset.homeUrl },
                     h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
