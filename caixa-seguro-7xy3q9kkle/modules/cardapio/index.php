@@ -160,9 +160,7 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </header>
 
-    <p class="warning">
-        As opções são subdivisões visuais do produto: não criam produtos, preços ou estoque. Todas compartilham o preço do produto no caixa.
-    </p>
+    
 
     <?php if ($mensagem !== ''): ?>
         <p class="notice"><?= htmlspecialchars($mensagem, ENT_QUOTES, 'UTF-8') ?></p>
