@@ -337,7 +337,7 @@ try {
         $tip_distribution_mode = 'por_mesa';
     }
 
-    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave IN ('percentual_taxa_garcons', 'tip_rate_percent')");
+    $stmt = $db->prepare("SELECT chave, valor FROM configuracoes_sistema WHERE chave IN ('percentual_taxa_garcons', 'tip_rate_percent')");
     $stmt->execute();
     $savedRates = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
     $savedWaiterRate = $savedRates['percentual_taxa_garcons'] ?? $savedRates['tip_rate_percent'] ?? null;
