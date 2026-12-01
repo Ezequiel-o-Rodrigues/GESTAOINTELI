@@ -22,6 +22,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         await this.carregarProdutos();
         this.configurarEventos();
         this.atualizarUIComanda();
+        this.carregarStatusTurno();
 
         this.mostrarToast('Sistema de caixa carregado', 'success');
     }
@@ -43,6 +44,17 @@ if (window.CaixaSystemAlreadyLoaded) {
         if (filtroCategoria) {
             filtroCategoria.addEventListener('change', () => this.filtrarProdutos());
         }
+
+        const openShiftButton = document.getElementById('btn-abrir-turno');
+        if (openShiftButton) openShiftButton.addEventListener('click', () => this.processarTurno('open'));
+        const closeShiftButton = document.getElementById('btn-fechar-turno');
+        if (closeShiftButton) closeShiftButton.addEventListener('click', () => this.processarTurno('close'));
+        const transferButton = document.getElementById('btn-transferir-titular');
+        if (transferButton) transferButton.addEventListener('click', () => this.abrirTransferenciaTitular());
+        const cancelTransferButton = document.getElementById('cancelarTransferenciaTitular');
+        if (cancelTransferButton) cancelTransferButton.addEventListener('click', () => this.fecharTransferenciaTitular());
+        const confirmTransferButton = document.getElementById('confirmarTransferenciaTitular');
+        if (confirmTransferButton) confirmTransferButton.addEventListener('click', () => this.confirmarTransferenciaTitular());
         
         // Filtro por categoria
         document.querySelectorAll('.categoria-btn').forEach(btn => {
@@ -76,6 +88,151 @@ if (window.CaixaSystemAlreadyLoaded) {
             throw new Error('URL da API do caixa não foi configurada');
         }
         return apiBase + endpoint.replace(/^\/+/, '');
+    }
+
+    async carregarStatusTurno() {
+        const panel = document.getElementById('turno-caixa-panel');
+        const status = document.getElementById('turno-caixa-status');
+        const participants = document.getElementById('turno-caixa-participantes');
+        const openButton = document.getElementById('btn-abrir-turno');
+        const closeButton = document.getElementById('btn-fechar-turno');
+        if (!panel || !status || !openButton || !closeButton) return;
+
+        try {
+            const response = await fetch(this.apiUrl('turno_caixa.php'));
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Não foi possível consultar o turno.');
+            }
+
+            const turnoAberto = !!data.turno;
+            panel.hidden = data.modalidade !== 'global' && !turnoAberto;
+            panel.classList.toggle('d-flex', !panel.hidden);
+            if (!turnoAberto) {
+                status.textContent = data.taxa_ativa
+                    ? 'Nenhum turno aberto. Abra um turno para iniciar o rateio.'
+                    : 'Taxa desativada. O turno pode ser aberto antes de ativá-la.';
+                if (participants) participants.textContent = '';
+                openButton.hidden = data.modalidade !== 'global';
+                closeButton.hidden = true;
+                return;
+            }
+
+            const openedAt = data.turno.data_abertura
+                ? new Date(data.turno.data_abertura.replace(' ', 'T')).toLocaleString('pt-BR')
+                : '';
+            status.textContent = `Turno #${data.turno.id} aberto${openedAt ? ` desde ${openedAt}` : ''}.`;
+            if (participants) {
+                const names = (data.participantes || []).map((person) => person.nome_snapshot).filter(Boolean);
+                participants.textContent = names.length ? `Participantes: ${names.join(', ')}` : 'Sem participantes.';
+            }
+            openButton.hidden = true;
+            closeButton.hidden = false;
+        } catch (error) {
+            panel.hidden = window.appConfig.tipDistributionMode !== 'global';
+            panel.classList.toggle('d-flex', !panel.hidden);
+            status.textContent = error.message || 'Não foi possível consultar o turno.';
+            openButton.hidden = true;
+            closeButton.hidden = true;
+        }
+    }
+
+    async processarTurno(action) {
+        const button = document.getElementById(action === 'open' ? 'btn-abrir-turno' : 'btn-fechar-turno');
+        if (button) button.disabled = true;
+        try {
+            const response = await fetch(this.apiUrl('turno_caixa.php'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action, csrf_token: window.appConfig.cashierCsrfToken })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Não foi possível processar o turno.');
+            }
+            this.mostrarToast(data.message, 'success');
+            await this.carregarStatusTurno();
+            if (window.comandasAbertasUI) window.comandasAbertasUI.load();
+        } catch (error) {
+            this.mostrarToast(error.message || 'Não foi possível processar o turno.', 'error');
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
+    async abrirTransferenciaTitular() {
+        if (!this.comandaAtual || !Number.isInteger(Number(this.comandaAtual.id)) || Number(this.comandaAtual.id) < 1) return;
+        const modal = document.getElementById('modalTransferirTitular');
+        const select = document.getElementById('novoTitularComanda');
+        if (!modal || !select) return;
+        try {
+            const response = await fetch(
+                `${this.apiUrl('transferir_titular.php')}?comanda_id=${encodeURIComponent(this.comandaAtual.id)}`
+            );
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Não foi possível carregar os titulares.');
+            }
+            select.replaceChildren();
+            (data.usuarios || []).forEach((usuario) => {
+                const option = document.createElement('option');
+                option.value = String(usuario.id);
+                option.textContent = `${usuario.nome} (${usuario.perfil})`;
+                option.selected = Number(usuario.id) === Number(data.titular_id);
+                select.appendChild(option);
+            });
+            const reason = document.getElementById('motivoTransferenciaTitular');
+            if (reason) reason.value = '';
+            modal.style.display = 'flex';
+            modal.setAttribute('aria-hidden', 'false');
+        } catch (error) {
+            this.mostrarToast(error.message || 'Não foi possível carregar os titulares.', 'error');
+        }
+    }
+
+    fecharTransferenciaTitular() {
+        const modal = document.getElementById('modalTransferirTitular');
+        if (modal) {
+            modal.style.display = 'none';
+            modal.setAttribute('aria-hidden', 'true');
+        }
+    }
+
+    async confirmarTransferenciaTitular() {
+        if (!this.comandaAtual || !Number.isInteger(Number(this.comandaAtual.id)) || Number(this.comandaAtual.id) < 1) return;
+        const select = document.getElementById('novoTitularComanda');
+        const button = document.getElementById('confirmarTransferenciaTitular');
+        if (!select || !select.value) {
+            this.mostrarToast('Selecione o novo titular da comanda.', 'warning');
+            return;
+        }
+        if (button) button.disabled = true;
+        try {
+            const response = await fetch(this.apiUrl('transferir_titular.php'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    comanda_id: this.comandaAtual.id,
+                    titular_usuario_id: Number(select.value),
+                    motivo: document.getElementById('motivoTransferenciaTitular')?.value || '',
+                    csrf_token: window.appConfig.cashierCsrfToken
+                })
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Não foi possível transferir o titular.');
+            }
+            this.comandaAtual.titular_usuario_id = data.titular_id;
+            this.comandaAtual.titular_nome = data.titular_nome;
+            this.atualizarUIComanda();
+            this.mostrarToast(data.message, 'success');
+            this.fecharTransferenciaTitular();
+            if (window.comandasAbertasUI) window.comandasAbertasUI.load();
+        } catch (error) {
+            this.mostrarToast(error.message || 'Não foi possível transferir o titular.', 'error');
+        } finally {
+            if (button) button.disabled = false;
+        }
     }
     
     renderizarProdutos(produtos) {
@@ -141,10 +298,12 @@ if (window.CaixaSystemAlreadyLoaded) {
                 if (data.comanda) {
                     this.comandaAtual = data.comanda;
                 } else if (data.comanda_id) {
-                    this.comandaAtual = { id: data.comanda_id };
+                    this.comandaAtual = { id: Number(data.comanda_id) };
                 } else {
-                    // fallback: tentar mensagem/estrutura diversa
-                    this.comandaAtual = { id: null };
+                    throw new Error('A API não retornou o identificador da comanda criada.');
+                }
+                if (!Number.isInteger(Number(this.comandaAtual.id)) || Number(this.comandaAtual.id) < 1) {
+                    throw new Error('A API retornou um identificador inválido para a comanda.');
                 }
 
                 this.itensComanda = [];
@@ -180,8 +339,8 @@ if (window.CaixaSystemAlreadyLoaded) {
 
             const data = await response.json();
 
-            if (data.success) {
-                this.comandaAtual = { id: data.comanda_id };
+            if (response.ok && data.success && Number(data.comanda_id) > 0) {
+                this.comandaAtual = { id: Number(data.comanda_id) };
                 this.itensComanda = [];
                 this.totalComanda = 0;
                 this.taxaGorjeta = 0;
@@ -228,7 +387,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             
             const data = await response.json();
             
-            if (data.success) {
+            if (response.ok && data.success && Number(data.comanda_id) > 0) {
                 await this.carregarItensComanda();
                 if (window.comandasAbertasUI) window.comandasAbertasUI.load();
                 this.mostrarToast('Item adicionado à comanda', 'success');
@@ -297,7 +456,9 @@ if (window.CaixaSystemAlreadyLoaded) {
         this.comandaAtual = {
             id: Number(comanda.id),
             cliente_nome: comanda.cliente_nome || '',
-            mesa_numero: comanda.mesa_numero || ''
+            mesa_numero: comanda.mesa_numero || '',
+            titular_usuario_id: comanda.titular_usuario_id || null,
+            titular_nome: comanda.titular_nome || ''
         };
         this.itensComanda = [];
         this.totalComanda = 0;
@@ -668,6 +829,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         const totalElement = document.getElementById('total-comanda');
         const toolbar = document.querySelector('.comanda-horizontal');
         const newOrderButton = document.getElementById('btn-nova-comanda-topo');
+        const transferButton = document.getElementById('btn-transferir-titular');
         
         if (!numeroElement) {
             console.warn('Elemento numero-comanda não encontrado');
@@ -678,16 +840,23 @@ if (window.CaixaSystemAlreadyLoaded) {
         
         if (this.comandaAtual) {
             numeroElement.textContent = '#' + this.comandaAtual.id;
+            const comandaPersistida = Number.isInteger(Number(this.comandaAtual.id)) && Number(this.comandaAtual.id) > 0;
+            if (transferButton) transferButton.hidden = !comandaPersistida;
             if (toolbar) toolbar.classList.add('has-order');
             if (newOrderButton) newOrderButton.hidden = true;
             const contexto = document.getElementById('contexto-comanda');
             if (contexto) {
-                const detalhes = [this.comandaAtual.cliente_nome, this.comandaAtual.mesa_numero ? 'Mesa ' + this.comandaAtual.mesa_numero : '']
+                const detalhes = [
+                    this.comandaAtual.cliente_nome,
+                    this.comandaAtual.mesa_numero ? 'Mesa ' + this.comandaAtual.mesa_numero : '',
+                    this.comandaAtual.titular_nome ? 'Titular: ' + this.comandaAtual.titular_nome : ''
+                ]
                     .filter(Boolean);
                 contexto.textContent = detalhes.join(' · ');
             }
         } else {
             numeroElement.textContent = '--';
+            if (transferButton) transferButton.hidden = true;
             if (toolbar) toolbar.classList.remove('has-order');
             if (newOrderButton) newOrderButton.hidden = false;
             const contexto = document.getElementById('contexto-comanda');

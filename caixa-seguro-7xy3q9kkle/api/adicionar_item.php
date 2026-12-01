@@ -62,6 +62,7 @@ try {
         }
 
         $garcom = null;
+        $usuarioLancamento = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
         $commissionRate = 0;
         if (currentUserRole() === 'garcom') {
             $garcom = buscarGarcomAtivo($db, (int) $_SESSION['usuario_id']);
@@ -96,7 +97,10 @@ try {
             (float) $product['preco'],
             $garcom === null ? null : (int) $garcom['id'],
             $garcom === null ? null : $garcom['nome'],
-            $commissionRate
+            $commissionRate,
+            $usuarioLancamento['id'],
+            $usuarioLancamento['nome'],
+            $usuarioLancamento['perfil']
         );
         atualizarTotalComanda($db, (int) $comandaId);
     }

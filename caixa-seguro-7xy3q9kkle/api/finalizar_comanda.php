@@ -6,6 +6,7 @@ ini_set('display_errors', 0);
 error_reporting(E_ALL);
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/taxa-servico.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -47,29 +48,41 @@ try {
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     $total_comanda = floatval($row['total'] ?? 0);
 
-    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'service_fee_enabled'");
-    $stmt->execute();
-    $repasseAtivo = (string) $stmt->fetchColumn() === '1';
-    $stmt = $db->prepare(
-        'SELECT COALESCE(SUM(comissao_valor), 0)
-         FROM itens_comanda
-         WHERE comanda_id = ? AND cancelado_em IS NULL'
-    );
-    $stmt->execute([(int) $comanda_id]);
-    $comissaoItens = (float) $stmt->fetchColumn();
-    $taxa_gorjeta = $repasseAtivo ? round($comissaoItens, 2) : 0;
+    $configTaxa = obterConfiguracaoTaxaServico($db);
+    $calculoTaxa = calcularTaxaServicoComanda($db, (int) $comanda_id, $configTaxa, true);
+    $taxa_gorjeta = $calculoTaxa['taxa'];
 
-    // Atualizar comanda
-    $stmt = $db->prepare("UPDATE comandas SET status = 'fechada', valor_total = ?, taxa_gorjeta = 0, data_venda = NOW(), data_finalizacao = NOW(), usuario_fechamento_id = ? WHERE id = ? AND status = 'aberta'");
-    $stmt->execute([$total_comanda, (int) $_SESSION['usuario_id'], (int) $comanda_id]);
+    $stmt = $db->prepare(
+        "UPDATE comandas
+         SET status = 'fechada',
+             valor_total = ?,
+             taxa_gorjeta = ?,
+             taxa_servico_ativa_snapshot = ?,
+             taxa_servico_percentual_snapshot = ?,
+             taxa_servico_modalidade_snapshot = ?,
+             taxa_servico_base_snapshot = ?,
+             turno_caixa_id = COALESCE(?, turno_caixa_id),
+             data_venda = NOW(),
+             data_finalizacao = NOW(),
+             usuario_fechamento_id = ?
+         WHERE id = ? AND status = 'aberta'"
+    );
+    $stmt->execute([
+        $total_comanda,
+        $taxa_gorjeta,
+        $configTaxa['enabled'] ? 1 : 0,
+        $configTaxa['rate_percent'],
+        $configTaxa['mode'],
+        $calculoTaxa['base'],
+        $calculoTaxa['turno_id'],
+        (int) $_SESSION['usuario_id'],
+        (int) $comanda_id
+    ]);
     if ($stmt->rowCount() !== 1) {
         http_response_code(409);
         throw new Exception('A comanda já foi finalizada por outro operador.');
     }
-    // O gatilho legado aplica uma taxa própria; substituímos pela soma das comissões
-    // dos itens ativos lançados por garçons.
-    $stmt = $db->prepare('UPDATE comandas SET taxa_gorjeta = ? WHERE id = ? AND status = \'fechada\'');
-    $stmt->execute([$taxa_gorjeta, (int) $comanda_id]);
+    gravarDistribuicoesComanda($db, (int) $comanda_id, $calculoTaxa, $configTaxa['mode']);
 
     // Baixar estoque: para cada item em itens_comanda, inserir movimentacao tipo 'saida' e decrementar estoque
     $stmt = $db->prepare("SELECT ic.produto_id, ic.quantidade FROM itens_comanda ic WHERE ic.comanda_id = ? AND ic.cancelado_em IS NULL");
@@ -156,7 +169,9 @@ try {
         $db->rollBack();
     }
     while (ob_get_level()) ob_end_clean();
-    if (http_response_code() < 400) {
+    if ($e instanceof DomainException && http_response_code() < 400) {
+        http_response_code(409);
+    } elseif (http_response_code() < 400) {
         http_response_code(500);
     }
     echo json_encode([

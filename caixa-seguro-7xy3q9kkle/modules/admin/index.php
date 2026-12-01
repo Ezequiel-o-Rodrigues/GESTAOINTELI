@@ -26,7 +26,7 @@ $action = $_POST['action'] ?? '';
 // Handlers: salvar/atualizar usuário, alternar ativo, deletar
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
-        if (in_array($action, ['save_user', 'toggle_user', 'delete_user', 'save_commission', 'save_tip_distribution_mode', 'toggle_mapa_mesas'], true)
+        if (in_array($action, ['save_user', 'toggle_user', 'delete_user', 'save_commission', 'save_tip_distribution_mode', 'save_tip_settings', 'save_garcom_usuario', 'toggle_mapa_mesas'], true)
             && !hash_equals($_SESSION['csrf_admin_user'], (string) ($_POST['csrf_token'] ?? ''))) {
             throw new Exception('A sessão do formulário expirou. Atualize a página e tente novamente.');
         }
@@ -37,6 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $email = trim((string) ($_POST['email'] ?? ''));
             $perfil = strtolower(trim((string) ($_POST['perfil'] ?? 'caixa')));
             $ativo = isset($_POST['ativo']) ? 1 : 0;
+            $participaRateioGlobal = isset($_POST['participa_rateio_global']) ? 1 : 0;
             $senha = (string) ($_POST['senha'] ?? '');
 
             if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -66,18 +67,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if (!empty($senha)) {
                     $hash = password_hash($senha, PASSWORD_DEFAULT);
-                    $stmt = $db->prepare("UPDATE usuarios SET nome = ?, email = ?, perfil = ?, ativo = ?, senha = ? WHERE id = ?");
-                    $stmt->execute([$nome, $email, $perfil, $ativo, $hash, $id]);
+                    $stmt = $db->prepare("UPDATE usuarios SET nome = ?, email = ?, perfil = ?, ativo = ?, senha = ?, participa_rateio_global = ? WHERE id = ?");
+                    $stmt->execute([$nome, $email, $perfil, $ativo, $hash, $participaRateioGlobal, $id]);
                 } else {
-                    $stmt = $db->prepare("UPDATE usuarios SET nome = ?, email = ?, perfil = ?, ativo = ? WHERE id = ?");
-                    $stmt->execute([$nome, $email, $perfil, $ativo, $id]);
+                    $stmt = $db->prepare("UPDATE usuarios SET nome = ?, email = ?, perfil = ?, ativo = ?, participa_rateio_global = ? WHERE id = ?");
+                    $stmt->execute([$nome, $email, $perfil, $ativo, $participaRateioGlobal, $id]);
                 }
                 $_SESSION['sucesso'] = 'Usuário atualizado com sucesso.';
             } else {
                 if (empty($senha)) throw new Exception('Senha é obrigatória para novo usuário.');
                 $hash = password_hash($senha, PASSWORD_DEFAULT);
-                $stmt = $db->prepare("INSERT INTO usuarios (nome, email, senha, perfil, ativo, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
-                $stmt->execute([$nome, $email, $hash, $perfil, $ativo]);
+                $stmt = $db->prepare("INSERT INTO usuarios (nome, email, senha, perfil, ativo, participa_rateio_global, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
+                $stmt->execute([$nome, $email, $hash, $perfil, $ativo, $participaRateioGlobal]);
                 $_SESSION['sucesso'] = 'Usuário criado com sucesso.';
             }
             header('Location: index.php'); exit;
@@ -134,41 +135,71 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $rate = $rate_percent / 100;
-            $repasseAtivo = isset($_POST['service_fee_enabled']) ? '1' : '0';
-            $db->beginTransaction();
             $stmt = $db->prepare(
                 "INSERT INTO configuracoes_sistema (chave, valor, descricao)
                  VALUES ('commission_rate', ?, 'Taxa de comissão dos garçons')
                  ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()"
             );
             $stmt->execute([(string) $rate]);
-            $stmt = $db->prepare(
-                "INSERT INTO configuracoes_sistema (chave, valor, descricao)
-                 VALUES ('service_fee_enabled', ?, 'Repassar as comissões dos itens ao cliente')
-                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()"
-            );
-            $stmt->execute([$repasseAtivo]);
-            $db->commit();
-
-            $_SESSION['sucesso'] = 'Comissão atualizada para ' . number_format($rate_percent, 1)
-                . '%; repasse ao cliente ' . ($repasseAtivo === '1' ? 'ativado' : 'desativado') . '.';
+            $_SESSION['sucesso'] = 'Comissão dos garçons atualizada para ' . number_format($rate_percent, 1) . '%.';
             header('Location: index.php');
             exit;
         }
 
-        if ($action === 'save_tip_distribution_mode') {
+        if ($action === 'save_tip_settings') {
+            $rateInput = trim((string) ($_POST['tip_rate_percent'] ?? ''));
+            if (!is_numeric($rateInput) || (float) $rateInput < 0 || (float) $rateInput > 100) {
+                throw new Exception('Informe um percentual de taxa entre 0% e 100%.');
+            }
             $mode = (string) ($_POST['tip_distribution_mode'] ?? '');
-            if (!in_array($mode, ['global', 'mesa', 'pessoal'], true)) {
-                throw new Exception('Selecione uma modalidade válida para a gorjeta.');
+            if (!in_array($mode, ['global', 'por_mesa', 'pessoal'], true)) {
+                throw new Exception('Selecione uma modalidade válida para a taxa de serviço.');
             }
 
+            $db->beginTransaction();
+            $settings = [
+                'tip_enabled' => isset($_POST['tip_enabled']) ? '1' : '0',
+                'tip_rate_percent' => (string) (float) $rateInput,
+                'tip_distribution_mode' => $mode,
+                'tip_cash_admin_enabled' => isset($_POST['tip_cash_admin_enabled']) ? '1' : '0'
+            ];
             $stmt = $db->prepare(
-                "INSERT INTO configuracoes_sistema (chave, valor, descricao)
-                 VALUES ('tip_distribution_mode', ?, 'Modalidade de distribuição da gorjeta')
-                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()"
+                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
             );
-            $stmt->execute([$mode]);
-            $_SESSION['sucesso'] = 'Modalidade de distribuição salva como preferência. A apuração atual da gorjeta não foi alterada.';
+            $descriptions = [
+                'tip_enabled' => 'Ativa a taxa de serviço para novas comandas',
+                'tip_rate_percent' => 'Percentual padrão da taxa de serviço',
+                'tip_distribution_mode' => 'Modalidade de distribuição: global, por_mesa ou pessoal',
+                'tip_cash_admin_enabled' => 'Permite taxa de serviço sobre atendimentos de caixa e administração'
+            ];
+            foreach ($settings as $key => $value) {
+                $stmt->execute([$key, $value, $descriptions[$key]]);
+            }
+            $db->commit();
+            $_SESSION['sucesso'] = 'Configurações da taxa de serviço salvas. Aplicam-se aos próximos fechamentos.';
+            header('Location: index.php');
+            exit;
+        }
+
+        if ($action === 'save_garcom_usuario') {
+            $garcomId = filter_var($_POST['garcom_id'] ?? null, FILTER_VALIDATE_INT);
+            $usuarioId = filter_var($_POST['usuario_id'] ?? null, FILTER_VALIDATE_INT);
+            if (!$garcomId || $garcomId < 1 || $usuarioId === false || $usuarioId < 0) {
+                throw new Exception('Selecione um garçom e uma conta válidos.');
+            }
+            if ($usuarioId > 0) {
+                $stmt = $db->prepare("SELECT id FROM usuarios WHERE id = ? AND perfil = 'garcom' AND ativo = 1");
+                $stmt->execute([$usuarioId]);
+                if (!$stmt->fetchColumn()) {
+                    throw new Exception('A conta vinculada precisa ser um usuário Garçom ativo.');
+                }
+            }
+
+            $stmt = $db->prepare('UPDATE garcons SET usuario_id = ? WHERE id = ?');
+            $stmt->execute([$usuarioId > 0 ? $usuarioId : null, $garcomId]);
+            $_SESSION['sucesso'] = 'Vínculo da conta do garçom atualizado.';
             header('Location: index.php');
             exit;
         }
@@ -230,19 +261,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Buscar usuários
-$stmt = $db->prepare('SELECT id, nome, email, perfil, ativo, created_at FROM usuarios ORDER BY id DESC');
+$stmt = $db->prepare('SELECT id, nome, email, perfil, ativo, participa_rateio_global, created_at FROM usuarios ORDER BY id DESC');
 $stmt->execute();
 $usuarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Mostrar somente garçons ativos; os inativos permanecem no banco para preservar o histórico.
-$stmt = $db->prepare('SELECT id, nome, codigo, ativo, created_at FROM garcons WHERE ativo = 1 ORDER BY nome');
+$stmt = $db->prepare('SELECT id, nome, codigo, ativo, usuario_id, created_at FROM garcons WHERE ativo = 1 ORDER BY nome');
 $stmt->execute();
 $garcons = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$stmt = $db->prepare("SELECT id, nome, email FROM usuarios WHERE perfil = 'garcom' AND ativo = 1 ORDER BY nome");
+$stmt->execute();
+$usuariosGarcom = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $current_commission = 0.03;
-$service_fee_enabled = false;
-$usar_mapa_mesas = false;
+$tip_enabled = false;
+$tip_rate_percent = 10.0;
 $tip_distribution_mode = 'pessoal';
+$tip_cash_admin_enabled = false;
+$usar_mapa_mesas = false;
 $commission_config_error = '';
 try {
     $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'commission_rate'");
@@ -260,21 +296,34 @@ try {
         $current_commission = 0.03;
     }
 
-    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'service_fee_enabled'");
+    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'tip_enabled'");
     $stmt->execute();
-    $repasse = $stmt->fetchColumn();
-    $service_fee_enabled = $repasse === '1';
+    $tip_enabled = $stmt->fetchColumn() === '1';
+
+    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'tip_distribution_mode'");
+    $stmt->execute();
+    $savedTipMode = $stmt->fetchColumn();
+    if (in_array($savedTipMode, ['global', 'por_mesa', 'pessoal'], true)) {
+        $tip_distribution_mode = $savedTipMode;
+    } elseif ($savedTipMode === 'mesa') {
+        $tip_distribution_mode = 'por_mesa';
+    }
+
+    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'tip_rate_percent'");
+    $stmt->execute();
+    $savedTipRate = $stmt->fetchColumn();
+    if ($savedTipRate !== false && is_numeric($savedTipRate) && (float) $savedTipRate >= 0 && (float) $savedTipRate <= 100) {
+        $tip_rate_percent = (float) $savedTipRate;
+    }
+
+    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'tip_cash_admin_enabled'");
+    $stmt->execute();
+    $tip_cash_admin_enabled = $stmt->fetchColumn() === '1';
 
     $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'usar_mapa_mesas'");
     $stmt->execute();
     $usar_mapa_mesas = $stmt->fetchColumn() === '1';
 
-    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'tip_distribution_mode'");
-    $stmt->execute();
-    $savedTipDistributionMode = $stmt->fetchColumn();
-    if (in_array($savedTipDistributionMode, ['global', 'mesa', 'pessoal'], true)) {
-        $tip_distribution_mode = $savedTipDistributionMode;
-    }
 } catch (Exception $e) {
     error_log('Erro ao carregar configurações de comissão: ' . $e->getMessage());
     $commission_config_error = 'Não foi possível carregar as configurações de comissão. Verifique a migração do banco e tente novamente.';
@@ -319,6 +368,7 @@ require_once '../../includes/header.php';
                         <th>Nome</th>
                         <th>E-mail</th>
                         <th>Perfil</th>
+                        <th>Rateio Global</th>
                         <th>Status</th>
                         <th>Criado em</th>
                         <th>Ações</th>
@@ -326,7 +376,7 @@ require_once '../../includes/header.php';
                 </thead>
                 <tbody>
                     <?php if (empty($usuarios)): ?>
-                    <tr><td colspan="6" class="py-4 text-center text-muted">Nenhum usuário cadastrado.</td></tr>
+                    <tr><td colspan="7" class="py-4 text-center text-muted">Nenhum usuário cadastrado.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($usuarios as $usuario): ?>
                     <tr>
@@ -338,6 +388,7 @@ require_once '../../includes/header.php';
                             'estoque' => 'Estoque',
                             'garcom' => 'Garçom'
                         ][strtolower(trim((string) $usuario['perfil']))] ?? 'Perfil inválido', ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= (int) $usuario['participa_rateio_global'] === 1 ? 'Participa' : 'Não participa' ?></td>
                         <td><span class="badge bg-<?= $usuario['ativo'] ? 'success' : 'secondary' ?>"><?= $usuario['ativo'] ? 'Ativo' : 'Inativo' ?></span></td>
                         <td><?= !empty($usuario['created_at']) ? date('d/m/Y', strtotime($usuario['created_at'])) : '-' ?></td>
                         <td>
@@ -351,6 +402,7 @@ require_once '../../includes/header.php';
                                     data-email="<?= htmlspecialchars($usuario['email'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-perfil="<?= htmlspecialchars($usuario['perfil'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-ativo="<?= (int) $usuario['ativo'] ?>"
+                                    data-participa-rateio-global="<?= (int) $usuario['participa_rateio_global'] ?>"
                                 ><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
                                 <form method="POST" class="d-inline" onsubmit="return confirm('Alterar o status deste usuário?')">
                                     <input type="hidden" name="action" value="toggle_user">
@@ -415,6 +467,10 @@ require_once '../../includes/header.php';
                             <input class="form-check-input" type="checkbox" id="userAtivo" name="ativo" checked>
                             <label class="form-check-label" for="userAtivo">Conta ativa</label>
                         </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="checkbox" id="userParticipaRateioGlobal" name="participa_rateio_global">
+                            <label class="form-check-label" for="userParticipaRateioGlobal">Participa do rateio de gorjetas GLOBAL</label>
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancelar</button>
@@ -436,22 +492,13 @@ require_once '../../includes/header.php';
                 <input type="hidden" name="action" value="save_commission">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
                 <div class="col-md-4">
-                    <label for="commission_rate" class="form-label">Percentual de comissão e serviço (%)</label>
+                    <label for="commission_rate" class="form-label">Percentual de comissão dos garçons (%)</label>
                     <div class="input-group">
                         <input type="number" class="form-control" id="commission_rate" name="commission_rate" 
                                value="<?= $current_commission * 100 ?>" min="0" max="100" step="0.1" required>
                         <span class="input-group-text">%</span>
                     </div>
-                    <div class="form-text">Comissão nos itens lançados por garçons e, se habilitado, gorjeta calculada somente sobre esses itens. Atual: <?= number_format($current_commission * 100, 1) ?>%</div>
-                </div>
-                <div class="col-md-8 d-flex align-items-center">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="service_fee_enabled" name="service_fee_enabled" value="1" <?= $service_fee_enabled ? 'checked' : '' ?>>
-                        <label class="form-check-label" for="service_fee_enabled">
-                            Cobrar do cliente a gorjeta dos itens lançados por garçons
-                        </label>
-                        <div class="form-text">Quando ativado, os itens lançados pelo caixa ou administração entram no subtotal, mas não geram gorjeta.</div>
-                    </div>
+                    <div class="form-text">Comissão interna registrada nos itens lançados por garçons. Não define a taxa de serviço cobrada do cliente.</div>
                 </div>
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar configuração</button>
@@ -462,21 +509,35 @@ require_once '../../includes/header.php';
 
     <div class="card mb-4">
         <div class="card-body">
-            <h2 class="h5 card-title"><i class="bi bi-people-fill" aria-hidden="true"></i> Modalidade de distribuição da gorjeta</h2>
-            <p class="text-muted">Esta preferência será usada quando as novas regras de distribuição forem ativadas. Até lá, o cálculo atual permanece inalterado.</p>
+            <h2 class="h5 card-title"><i class="bi bi-cash-coin" aria-hidden="true"></i> Taxa de serviço</h2>
+            <p class="text-muted">As configurações se aplicam a novos fechamentos; comandas já fechadas não são recalculadas.</p>
             <form method="POST" class="row g-3">
-                <input type="hidden" name="action" value="save_tip_distribution_mode">
+                <input type="hidden" name="action" value="save_tip_settings">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                <div class="col-md-8">
-                    <label for="tip_distribution_mode" class="form-label">Modalidade desejada</label>
+                <div class="col-md-3">
+                    <label for="tip_rate_percent" class="form-label">Percentual padrão (%)</label>
+                    <input type="number" class="form-control" id="tip_rate_percent" name="tip_rate_percent" min="0" max="100" step="0.01" value="<?= htmlspecialchars((string) $tip_rate_percent, ENT_QUOTES, 'UTF-8') ?>" required>
+                </div>
+                <div class="col-md-5">
+                    <label for="tip_distribution_mode" class="form-label">Modalidade de distribuição</label>
                     <select class="form-select" id="tip_distribution_mode" name="tip_distribution_mode" required>
-                        <option value="global" <?= $tip_distribution_mode === 'global' ? 'selected' : '' ?>>Global — rateio igualitário</option>
-                        <option value="mesa" <?= $tip_distribution_mode === 'mesa' ? 'selected' : '' ?>>Por Mesa — titular da comanda</option>
+                        <option value="global" <?= $tip_distribution_mode === 'global' ? 'selected' : '' ?>>Global — rateio igualitário por turno</option>
+                        <option value="por_mesa" <?= $tip_distribution_mode === 'por_mesa' ? 'selected' : '' ?>>Por Mesa — titular da comanda</option>
                         <option value="pessoal" <?= $tip_distribution_mode === 'pessoal' ? 'selected' : '' ?>>Pessoal — por item lançado</option>
                     </select>
                 </div>
+                <div class="col-md-4 d-flex flex-column justify-content-center gap-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="tip_enabled" name="tip_enabled" value="1" <?= $tip_enabled ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="tip_enabled">Cobrar taxa de serviço</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="tip_cash_admin_enabled" name="tip_cash_admin_enabled" value="1" <?= $tip_cash_admin_enabled ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="tip_cash_admin_enabled">Incluir itens/comandas de Caixa e Admin</label>
+                    </div>
+                </div>
                 <div class="col-12">
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar preferência</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar regras da taxa</button>
                 </div>
             </form>
         </div>
@@ -519,13 +580,14 @@ require_once '../../includes/header.php';
                             <th>Código</th>
                             <th>Status</th>
                             <th>Criado em</th>
+                            <th>Conta vinculada</th>
                             <th>Ações</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($garcons)): ?>
                         <tr>
-                            <td colspan="5" class="text-center text-muted">Nenhum garçom ativo cadastrado.</td>
+                            <td colspan="6" class="text-center text-muted">Nenhum garçom ativo cadastrado.</td>
                         </tr>
                         <?php endif; ?>
                         <?php foreach($garcons as $garcom): ?>
@@ -538,6 +600,22 @@ require_once '../../includes/header.php';
                                 </span>
                             </td>
                             <td><?= date('d/m/Y', strtotime($garcom['created_at'])) ?></td>
+                            <td>
+                                <form method="POST" class="d-flex gap-1">
+                                    <input type="hidden" name="action" value="save_garcom_usuario">
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <input type="hidden" name="garcom_id" value="<?= (int) $garcom['id'] ?>">
+                                    <select class="form-select form-select-sm" name="usuario_id" aria-label="Conta de usuário vinculada ao garçom <?= htmlspecialchars($garcom['nome'], ENT_QUOTES, 'UTF-8') ?>">
+                                        <option value="0">Sem vínculo</option>
+                                        <?php foreach ($usuariosGarcom as $usuarioGarcom): ?>
+                                        <option value="<?= (int) $usuarioGarcom['id'] ?>" <?= (int) $garcom['usuario_id'] === (int) $usuarioGarcom['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($usuarioGarcom['nome'] . ' (' . $usuarioGarcom['email'] . ')', ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary">Vincular</button>
+                                </form>
+                            </td>
                             <td>
                                 <button class="btn btn-sm btn-outline-primary" onclick="editarGarcom(<?= $garcom['id'] ?>, '<?= htmlspecialchars($garcom['nome']) ?>', '<?= htmlspecialchars($garcom['codigo'] ?? '') ?>', <?= $garcom['ativo'] ?>)" data-bs-toggle="modal" data-bs-target="#garcomModal"><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
                                 <form method="POST" class="d-inline" onsubmit="return confirm('Alternar status?')">

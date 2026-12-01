@@ -41,6 +41,8 @@ $endpointRoles = [
     'salvar_produto.php' => ['admin', 'estoque'],
     'teste_conexao.php' => ['admin'],
     'toggle_produto.php' => ['admin', 'estoque'],
+    'transferir_titular.php' => ['admin', 'caixa'],
+    'turno_caixa.php' => ['admin', 'caixa'],
     'verificar_estoque.php' => ['admin', 'caixa', 'estoque'],
     'verificar_tabelas.php' => ['admin'],
 ];

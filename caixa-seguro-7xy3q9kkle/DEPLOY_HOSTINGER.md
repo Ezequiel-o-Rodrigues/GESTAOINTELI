@@ -100,10 +100,24 @@ ao caixa, estoque, relatórios ou administração.
 
 ## Preparação das modalidades de gorjeta
 
-Antes de enviar a versão da Administração com a preferência de modalidade,
-execute `migracao_modalidade_gorjeta.sql` no banco do sistema. A configuração
-salva Global, Por Mesa ou Pessoal para uso futuro; nesta etapa, ela não altera
-o cálculo atual nem os fechamentos históricos.
+Antes de enviar a versão do motor de taxa de serviço, faça backup e execute
+`migracao_motor_gorjetas.sql` no banco do sistema. A migração adiciona os
+campos de autoria, titularidade e snapshot financeiro, além das tabelas de
+turnos e distribuição. Comandas fechadas não são recalculadas; as opções novas
+iniciam desativadas com percentual padrão de 10%. A trigger legada
+`aplica_taxa_gorjeta` é removida, se existir. Execute as verificações no final
+do script antes de publicar o código da aplicação.
+
+Em seguida, execute `migracao_vinculo_garcons_usuario.sql`. Ela adiciona o
+vínculo entre o cadastro legado de garçons e as contas de usuário, sem tentar
+associar registros por nome. Antes de abrir comandas pelo cadastro legado,
+vincule cada garçom ativo à sua conta na Administração. Não publique a versão
+que consulta `garcons.usuario_id` antes de executar esta migração.
+
+Pagamentos parciais e registro de meios de pagamento não fazem parte desta
+migração. A tabela `turno_caixa_atual` é um controle singleton que deverá ser
+bloqueado dentro das transações pelo código da aplicação para manter um único
+turno aberto por restaurante.
 
 ## Migrações do cardápio integrado
 

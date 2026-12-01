@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/api-auth.php';
 // ✅ CORRIGIDO
 require_once __DIR__ . '/../config/paths.php';
 require_once PathConfig::config('database.php');
+require_once __DIR__ . '/../includes/taxa-servico.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -50,6 +51,17 @@ try {
     }
 
     $db->beginTransaction();
+    $usuarioAbertura = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
+    $configTaxa = obterConfiguracaoTaxaServico($db);
+    $turno = null;
+    if ($configTaxa['enabled'] && $configTaxa['mode'] === 'global') {
+        $turno = obterTurnoAberto($db, true);
+        if ($turno === null) {
+            $responseStatus = 409;
+            throw new RuntimeException('Abra um turno de caixa antes de criar comandas com taxa GLOBAL.');
+        }
+    }
+
     $mesa_numero = null;
     if ($mesa_id !== null) {
         $check = $db->prepare('SELECT numero FROM mesas WHERE id = ? AND ativo = 1 FOR UPDATE');
@@ -70,11 +82,21 @@ try {
     }
 
     $stmt = $db->prepare(
-        "INSERT INTO comandas (garcom_usuario_id, mesa_id, mesa_numero, cliente_nome, status, valor_total, taxa_gorjeta, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'aberta', 0, 0, NOW(), NOW())"
+        "INSERT INTO comandas
+            (garcom_usuario_id, usuario_abertura_id, titular_usuario_id, turno_caixa_id,
+             mesa_id, mesa_numero, cliente_nome, status, valor_total, taxa_gorjeta, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'aberta', 0, 0, NOW(), NOW())"
     );
     $garcomUsuarioId = currentUserRole() === 'garcom' ? (int) $_SESSION['usuario_id'] : null;
-    $stmt->execute([$garcomUsuarioId, $mesa_id, $mesa_numero, $cliente_nome ?: null]);
+    $stmt->execute([
+        $garcomUsuarioId,
+        $usuarioAbertura['id'],
+        $usuarioAbertura['id'],
+        $turno === null ? null : (int) $turno['id'],
+        $mesa_id,
+        $mesa_numero,
+        $cliente_nome ?: null
+    ]);
     $comandaId = (int) $db->lastInsertId();
     $db->commit();
 

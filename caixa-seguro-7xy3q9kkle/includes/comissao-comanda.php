@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/taxa-servico.php';
+
 function obterTaxaComissao(PDO $db): float
 {
     $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'commission_rate'");
@@ -33,15 +35,19 @@ function inserirItemComissao(
     float $precoUnitario,
     ?int $garcomUsuarioId,
     ?string $garcomNome,
-    float $taxaComissao
+    float $taxaComissao,
+    ?int $usuarioLancamentoId,
+    ?string $usuarioLancamentoNome,
+    ?string $usuarioLancamentoPerfil
 ): void {
     $subtotal = round($precoUnitario * $quantidade, 2);
     $comissao = round($subtotal * $taxaComissao, 2);
     $stmt = $db->prepare(
         'INSERT INTO itens_comanda
             (comanda_id, produto_id, quantidade, preco_unitario, subtotal, garcom_usuario_id,
-             garcom_nome, comissao_percentual, comissao_valor)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             garcom_nome, comissao_percentual, comissao_valor, usuario_lancamento_id,
+             usuario_lancamento_nome_snapshot, usuario_lancamento_perfil_snapshot)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     $stmt->execute([
         $comandaId,
@@ -52,7 +58,10 @@ function inserirItemComissao(
         $garcomUsuarioId,
         $garcomNome,
         $taxaComissao,
-        $comissao
+        $comissao,
+        $usuarioLancamentoId,
+        $usuarioLancamentoNome,
+        $usuarioLancamentoPerfil
     ]);
 }
 
@@ -93,7 +102,9 @@ function ajustarQuantidadeItemComanda(
 ): bool {
     $stmt = $db->prepare(
         'SELECT ic.produto_id, ic.quantidade, ic.preco_unitario, ic.garcom_usuario_id,
-                ic.garcom_nome, ic.comissao_percentual, p.estoque_atual
+                ic.garcom_nome, ic.comissao_percentual, ic.usuario_lancamento_id,
+                ic.usuario_lancamento_nome_snapshot, ic.usuario_lancamento_perfil_snapshot,
+                p.estoque_atual
          FROM itens_comanda ic
          JOIN produtos p ON p.id = ic.produto_id
          WHERE ic.id = ? AND ic.comanda_id = ? AND ic.cancelado_em IS NULL
@@ -112,6 +123,7 @@ function ajustarQuantidadeItemComanda(
 
     if ($novaQuantidade > $quantidadeAtual) {
         $garcom = null;
+        $usuarioLancamento = buscarUsuarioAuditoria($db, $usuarioId);
         $taxaComissao = 0;
         if (currentUserRole() === 'garcom') {
             $garcom = buscarGarcomAtivo($db, $usuarioId);
@@ -139,7 +151,10 @@ function ajustarQuantidadeItemComanda(
             (float) $item['preco_unitario'],
             $garcom === null ? null : (int) $garcom['id'],
             $garcom === null ? null : $garcom['nome'],
-            $taxaComissao
+            $taxaComissao,
+            $usuarioLancamento['id'],
+            $usuarioLancamento['nome'],
+            $usuarioLancamento['perfil']
         );
     } else {
         $stmt = $db->prepare(
@@ -156,7 +171,10 @@ function ajustarQuantidadeItemComanda(
             (float) $item['preco_unitario'],
             $item['garcom_usuario_id'] === null ? null : (int) $item['garcom_usuario_id'],
             $item['garcom_nome'] === null ? null : (string) $item['garcom_nome'],
-            (float) $item['comissao_percentual']
+            (float) $item['comissao_percentual'],
+            $item['usuario_lancamento_id'] === null ? null : (int) $item['usuario_lancamento_id'],
+            $item['usuario_lancamento_nome_snapshot'] === null ? null : (string) $item['usuario_lancamento_nome_snapshot'],
+            $item['usuario_lancamento_perfil_snapshot'] === null ? null : (string) $item['usuario_lancamento_perfil_snapshot']
         );
     }
 

@@ -44,11 +44,12 @@ $perfil = currentUserRole();
             </details>
             <details>
                 <summary>Como adicionar produtos e conferir o total?</summary>
-                <p>Selecione uma comanda aberta e adicione os produtos desejados. O total é atualizado na tela. Quando a cobrança de gorjeta estiver habilitada, o caixa mostra o subtotal, a gorjeta dos itens lançados por garçons e o valor total previsto.</p>
+                <p>Selecione uma comanda aberta e adicione os produtos desejados. O total é atualizado na tela. Quando a taxa de serviço estiver habilitada, o caixa mostra o subtotal, a taxa prevista conforme a modalidade configurada e o total previsto.</p>
             </details>
             <details>
-                <summary>Quem recebe comissão e como funciona a gorjeta?</summary>
-                <p>A comissão é registrada nos itens lançados por um garçom autenticado. Itens lançados pelo caixa ou pela administração entram no subtotal, mas não geram comissão. Se o repasse estiver habilitado, a gorjeta cobrada do cliente corresponde à soma das comissões dos itens ativos dos garçons.</p>
+                <summary>Como funciona a distribuição da taxa de serviço?</summary>
+                <p>O administrador escolhe a modalidade no painel: Global divide igualmente a taxa acumulada no turno entre os participantes selecionados; Por Mesa destina a taxa ao titular atual da comanda; Pessoal distribui proporcionalmente aos itens ativos lançados por cada usuário. Itens ou comandas atribuídos a Caixa/Admin só geram taxa quando a opção específica estiver habilitada. A titularidade pode ser transferida pelo Caixa, com registro de auditoria. Valores e modalidade são gravados no fechamento e não mudam quando a configuração futura for alterada.</p>
+                <p>A taxa de serviço é independente da comissão interna dos garçons. O valor exibido antes do fechamento é previsto; o sistema ainda não registra pagamentos parciais nem os meios de pagamento.</p>
             </details>
             <details>
                 <summary>Como falar com o suporte?</summary>

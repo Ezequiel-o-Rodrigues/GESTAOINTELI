@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/api-auth.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/taxa-servico.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -11,6 +12,7 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $stmt = $db->prepare(
             "SELECT c.id, c.cliente_nome, c.mesa_numero, c.mesa_id, c.valor_total, c.created_at,
+                    c.titular_usuario_id,
                     COALESCE(u.nome, g.nome) AS garcom_nome
              FROM comandas c
              LEFT JOIN usuarios u ON u.id = c.garcom_usuario_id
@@ -66,24 +68,55 @@ try {
         exit;
     }
 
+    $db->beginTransaction();
+    $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
+    $configTaxa = obterConfiguracaoTaxaServico($db);
+    $turno = null;
+    if ($configTaxa['enabled'] && $configTaxa['mode'] === 'global') {
+        $turno = obterTurnoAberto($db, true);
+        if ($turno === null) {
+            $db->rollBack();
+            http_response_code(409);
+            echo json_encode(['success' => false, 'message' => 'Abra um turno de caixa antes de criar comandas com taxa GLOBAL.'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+    }
+
     $stmt = $db->prepare(
-        "INSERT INTO comandas (garcom_usuario_id, cliente_nome, mesa_numero, status, valor_total, created_at, updated_at)
-         VALUES (?, ?, ?, 'aberta', 0, NOW(), NOW())"
+        "INSERT INTO comandas
+            (garcom_usuario_id, usuario_abertura_id, titular_usuario_id, turno_caixa_id,
+             cliente_nome, mesa_numero, status, valor_total, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'aberta', 0, NOW(), NOW())"
     );
     $stmt->execute([
-        (int) $_SESSION['usuario_id'],
+        $usuario['id'],
+        $usuario['id'],
+        $usuario['id'],
+        $turno === null ? null : (int) $turno['id'],
         $clienteNome === '' ? null : $clienteNome,
         $mesaNumero === '' ? null : $mesaNumero
     ]);
+    $comandaId = (int) $db->lastInsertId();
+    $db->commit();
 
     echo json_encode([
         'success' => true,
-        'comanda_id' => (int) $db->lastInsertId(),
+        'comanda_id' => $comandaId,
         'message' => 'Comanda aberta.'
     ], JSON_UNESCAPED_UNICODE);
 } catch (PDOException $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
     error_log('Erro ao carregar ou criar comanda do garçom: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode(['success' => false, 'message' => 'Não foi possível processar a comanda.'], JSON_UNESCAPED_UNICODE);
+} catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    error_log('Erro ao criar comanda do garçom: ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => 'Não foi possível criar a comanda.'], JSON_UNESCAPED_UNICODE);
 }
 ?>

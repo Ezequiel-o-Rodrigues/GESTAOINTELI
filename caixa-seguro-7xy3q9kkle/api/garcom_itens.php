@@ -89,6 +89,7 @@ try {
         }
 
         $garcom = buscarGarcomAtivo($db, (int) $_SESSION['usuario_id']);
+        $usuarioLancamento = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
         $stmt = $db->prepare('SELECT preco, estoque_atual, nome FROM produtos WHERE id = ? AND ativo = 1 FOR UPDATE');
         $stmt->execute([(int) $productId]);
         $product = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -118,7 +119,10 @@ try {
             (float) $product['preco'],
             (int) $garcom['id'],
             $garcom['nome'],
-            obterTaxaComissao($db)
+            obterTaxaComissao($db),
+            $usuarioLancamento['id'],
+            $usuarioLancamento['nome'],
+            $usuarioLancamento['perfil']
         );
         atualizarTotalComanda($db, (int) $comandaId);
     }

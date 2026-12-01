@@ -63,6 +63,7 @@
             number.className = 'open-order-meta';
             const details = [`Comanda #${order.id}`];
             if (order.garcom_nome) details.push(`Garçom: ${order.garcom_nome}`);
+            if (order.titular_nome) details.push(`Titular: ${order.titular_nome}`);
             number.textContent = details.join(' · ');
             const total = document.createElement('span');
             total.className = 'open-order-total';

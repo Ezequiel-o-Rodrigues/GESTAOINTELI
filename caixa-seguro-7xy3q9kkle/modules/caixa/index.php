@@ -7,6 +7,9 @@ require_once __DIR__ . '/../../includes/functions.php';
 require_once __DIR__ . '/../../includes/menu-images.php';
 
 $base_path = rtrim(PathConfig::url(), '/') . '/';
+if (!isset($_SESSION['csrf_cashier'])) {
+    $_SESSION['csrf_cashier'] = bin2hex(random_bytes(32));
+}
 
 // INICIALIZAR VARIÁVEIS COM VALORES PADRÃO
 $produtos_por_categoria = [];
@@ -65,6 +68,26 @@ try {
 } catch (Exception $e) {
     error_log('Erro ao carregar configuração do mapa de mesas no caixa: ' . $e->getMessage());
     $erro_config_mapa_mesas_caixa = true;
+}
+
+$tip_mode_caixa = 'pessoal';
+$tip_enabled_caixa = false;
+try {
+    $stmt_taxa_caixa = $db->prepare(
+        "SELECT chave, valor FROM configuracoes_sistema
+         WHERE chave IN ('tip_distribution_mode', 'tip_enabled')"
+    );
+    $stmt_taxa_caixa->execute();
+    foreach ($stmt_taxa_caixa->fetchAll(PDO::FETCH_KEY_PAIR) as $chave => $valor) {
+        if ($chave === 'tip_distribution_mode' && in_array($valor, ['global', 'por_mesa', 'pessoal'], true)) {
+            $tip_mode_caixa = $valor;
+        }
+        if ($chave === 'tip_enabled') {
+            $tip_enabled_caixa = $valor === '1';
+        }
+    }
+} catch (Exception $e) {
+    error_log('Erro ao carregar configuração da taxa de serviço no caixa: ' . $e->getMessage());
 }
 ?>
 
@@ -608,7 +631,17 @@ try {
             <button class="btn btn-success" onclick="finalizarComanda()" id="btn-finalizar" disabled>
                 <i class="bi bi-check2-circle" aria-hidden="true"></i> Finalizar venda
             </button>
+            <button type="button" class="btn btn-outline-primary" id="btn-transferir-titular" hidden>
+                <i class="bi bi-person-up" aria-hidden="true"></i> Titular
+            </button>
         </div>
+    </div>
+    <div id="turno-caixa-panel" class="alert alert-info rounded-0 mb-0 flex-wrap align-items-center gap-2" hidden>
+        <strong>Rateio GLOBAL:</strong>
+        <span id="turno-caixa-status">Carregando turno...</span>
+        <span id="turno-caixa-participantes" class="small"></span>
+        <button type="button" class="btn btn-sm btn-success ms-auto" id="btn-abrir-turno" hidden>Abrir turno</button>
+        <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btn-fechar-turno" hidden>Fechar turno e distribuir</button>
     </div>
 
     <!-- CONTEÚDO PRINCIPAL - MAIS ESPAÇO PARA PRODUTOS -->
@@ -699,7 +732,10 @@ try {
             mapaMesasUrl: <?= json_encode(PathConfig::api('mapa_mesas.php')) ?>,
             novaComandaUrl: <?= json_encode(PathConfig::api('nova_comanda.php')) ?>,
             usarMapaMesas: <?= $usar_mapa_mesas_caixa ? 'true' : 'false' ?>,
-            erroConfigMapaMesas: <?= $erro_config_mapa_mesas_caixa ? 'true' : 'false' ?>
+            erroConfigMapaMesas: <?= $erro_config_mapa_mesas_caixa ? 'true' : 'false' ?>,
+            tipDistributionMode: <?= json_encode($tip_mode_caixa) ?>,
+            tipEnabled: <?= $tip_enabled_caixa ? 'true' : 'false' ?>,
+            cashierCsrfToken: <?= json_encode($_SESSION['csrf_cashier']) ?>
         }, window.appConfig || {});
     </script>   
 
@@ -729,6 +765,7 @@ try {
                             Fechar
                         </button>
                     </div>
+
                 <?php endif; ?>
             </div>
 
@@ -737,6 +774,21 @@ try {
                     <i class="bi bi-x-circle" aria-hidden="true"></i>
                     Cancelar
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalTransferirTitular" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="modalTransferirTitularTitle" aria-hidden="true" style="display: none;">
+        <div class="cash-modal-card">
+            <h2 id="modalTransferirTitularTitle" class="cash-modal-title"><i class="bi bi-person-up" aria-hidden="true"></i> Transferir titular da comanda</h2>
+            <p class="cash-modal-description">A transferência será registrada no histórico da comanda.</p>
+            <label for="novoTitularComanda" class="form-label">Novo titular</label>
+            <select id="novoTitularComanda" class="form-select"></select>
+            <label for="motivoTransferenciaTitular" class="form-label mt-3">Motivo (opcional)</label>
+            <input id="motivoTransferenciaTitular" class="form-control" maxlength="255">
+            <div class="cash-modal-actions">
+                <button type="button" class="btn btn-outline-secondary" id="cancelarTransferenciaTitular">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="confirmarTransferenciaTitular">Transferir</button>
             </div>
         </div>
     </div>
