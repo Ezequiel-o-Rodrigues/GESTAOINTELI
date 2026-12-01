@@ -640,17 +640,16 @@ try {
             </button>
         </div>
     </div>
-    <div id="turno-caixa-panel" class="alert alert-info rounded-0 mb-0 flex-wrap align-items-center gap-2" hidden>
-        <strong>Rateio GLOBAL:</strong>
-        <span id="turno-caixa-status">Carregando turno...</span>
-        <span id="turno-caixa-participantes" class="small"></span>
-        <button type="button" class="btn btn-sm btn-success ms-auto" id="btn-abrir-turno" hidden>Abrir turno</button>
-        <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btn-fechar-turno" hidden>Fechar turno e distribuir</button>
-    </div>
-
     <!-- CONTEÚDO PRINCIPAL - MAIS ESPAÇO PARA PRODUTOS -->
     <div class="conteudo-principal">
-       
+        <div id="turno-caixa-panel" class="alert alert-info mb-0 flex-wrap align-items-center cash-shift-panel" hidden>
+            <strong>Rateio GLOBAL:</strong>
+            <span id="turno-caixa-status">Carregando turno...</span>
+            <span id="turno-caixa-participantes" class="small"></span>
+            <button type="button" class="btn btn-sm btn-success ms-auto" id="btn-abrir-turno" hidden>Abrir turno</button>
+            <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btn-fechar-turno" hidden>Fechar turno e distribuir</button>
+        </div>
+
         <div class="filtros-container">
             <label class="cash-filter-search" for="search-produto">
                 <i class="bi bi-search" aria-hidden="true"></i>
