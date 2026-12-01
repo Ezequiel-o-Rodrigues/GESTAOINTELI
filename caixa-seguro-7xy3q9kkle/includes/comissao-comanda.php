@@ -3,15 +3,8 @@ require_once __DIR__ . '/taxa-servico.php';
 
 function obterTaxaComissao(PDO $db): float
 {
-    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'commission_rate'");
-    $stmt->execute();
-    $rate = $stmt->fetchColumn();
-
-    if ($rate === false || !is_numeric($rate) || (float) $rate < 0 || (float) $rate > 1) {
-        throw new RuntimeException('A taxa de comissão não está configurada corretamente.');
-    }
-
-    return (float) $rate;
+    // Novos repasses sao calculados exclusivamente pelo motor da taxa de servico.
+    return 0.0;
 }
 
 function buscarGarcomAtivo(PDO $db, int $usuarioId): array

@@ -4,7 +4,10 @@ function obterConfiguracaoTaxaServico(PDO $db): array
     $stmt = $db->prepare(
         "SELECT chave, valor
          FROM configuracoes_sistema
-         WHERE chave IN ('tip_enabled', 'tip_rate_percent', 'tip_distribution_mode', 'tip_cash_admin_enabled')"
+         WHERE chave IN (
+             'tip_enabled', 'tip_rate_percent', 'tip_distribution_mode', 'tip_cash_admin_enabled',
+             'percentual_taxa_garcons', 'percentual_taxa_equipe'
+         )"
     );
     $stmt->execute();
     $config = [];
@@ -13,21 +16,35 @@ function obterConfiguracaoTaxaServico(PDO $db): array
     }
 
     $mode = $config['tip_distribution_mode'] ?? null;
-    $rate = $config['tip_rate_percent'] ?? null;
+    $waiterRate = $config['percentual_taxa_garcons'] ?? $config['tip_rate_percent'] ?? null;
+    $teamRate = $config['percentual_taxa_equipe'] ?? '0';
     if (!isset($config['tip_enabled'], $config['tip_cash_admin_enabled'])
         || !in_array($mode, ['global', 'por_mesa', 'pessoal'], true)
-        || !is_numeric($rate) || (float) $rate < 0 || (float) $rate > 100
+        || !is_numeric($waiterRate) || (float) $waiterRate < 0 || (float) $waiterRate > 100
+        || !is_numeric($teamRate) || (float) $teamRate < 0 || (float) $teamRate > 100
+        || (float) $waiterRate + (float) $teamRate > 100
         || !in_array($config['tip_enabled'], ['0', '1'], true)
         || !in_array($config['tip_cash_admin_enabled'], ['0', '1'], true)) {
-        throw new RuntimeException('As configurações da taxa de serviço estão incompletas ou inválidas.');
+        throw new RuntimeException('As configurações da taxa de serviço estão incompletas ou inválidas. A soma dos percentuais não pode exceder 100%.');
     }
 
     return [
         'enabled' => $config['tip_enabled'] === '1',
-        'rate_percent' => (float) $rate,
+        'waiter_rate_percent' => (float) $waiterRate,
+        'team_rate_percent' => (float) $teamRate,
         'mode' => $mode,
         'cash_admin_enabled' => $config['tip_cash_admin_enabled'] === '1'
     ];
+}
+
+function taxaServicoExigeTurno(array $config): bool
+{
+    if (!$config['enabled']) {
+        return false;
+    }
+
+    return $config['team_rate_percent'] > 0
+        || ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0);
 }
 
 function buscarUsuarioAuditoria(PDO $db, int $usuarioId): array
@@ -143,48 +160,59 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
         throw new RuntimeException('Comanda não encontrada para cálculo da taxa de serviço.');
     }
 
-    $taxa = 0.0;
+    $taxaGarcons = 0.0;
+    $taxaEquipe = 0.0;
     $base = 0.0;
     $distribuicoes = [];
     if (!$config['enabled']) {
-        return ['taxa' => $taxa, 'base' => $base, 'distribuicoes' => $distribuicoes, 'turno_id' => null];
+        return [
+            'taxa' => 0.0,
+            'taxa_garcons' => 0.0,
+            'taxa_equipe' => 0.0,
+            'base' => $base,
+            'distribuicoes' => $distribuicoes,
+            'turno_id' => null
+        ];
     }
 
+    $itens = obterBaseElegivelItens($db, $comandaId, $config['cash_admin_enabled']);
+    $base = $itens['base'];
+    $totalRate = $config['waiter_rate_percent'] + $config['team_rate_percent'];
+    $totalTaxaCalculada = round($base * $totalRate / 100, 2);
+    $valoresFatias = dividirValorProporcional($totalTaxaCalculada, [
+        0 => $config['waiter_rate_percent'],
+        1 => $config['team_rate_percent']
+    ]);
+    $taxaGarcons = $valoresFatias[0] ?? 0.0;
+    $taxaEquipe = $valoresFatias[1] ?? 0.0;
+
     if ($config['mode'] === 'por_mesa') {
+        $taxaGarconsCalculada = $taxaGarcons;
+        $taxaGarcons = 0.0;
         $titularId = $comanda['titular_usuario_id'] ?? $comanda['usuario_abertura_id'] ?? $comanda['garcom_usuario_id'];
         if ($titularId) {
             $stmt = $db->prepare('SELECT id, nome, perfil FROM usuarios WHERE id = ?');
             $stmt->execute([(int) $titularId]);
             $titular = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($titular && usuarioGeraTaxaServico((string) $titular['perfil'], $config['cash_admin_enabled'])) {
-                $stmt = $db->prepare(
-                    'SELECT
-                       (SELECT COALESCE(SUM(subtotal), 0) FROM itens_comanda WHERE comanda_id = ? AND cancelado_em IS NULL)
-                       + (SELECT COALESCE(SUM(subtotal), 0) FROM itens_livres WHERE comanda_id = ?)'
-                );
-                $stmt->execute([$comandaId, $comandaId]);
-                $base = (float) $stmt->fetchColumn();
-                $taxa = round($base * $config['rate_percent'] / 100, 2);
-                if ($taxa > 0) {
+                $taxaGarcons = $taxaGarconsCalculada;
+                if ($taxaGarcons > 0) {
                     $distribuicoes[] = [
                         'usuario_id' => (int) $titular['id'],
                         'nome' => (string) $titular['nome'],
                         'base' => $base,
-                        'valor' => $taxa
+                        'valor' => $taxaGarcons
                     ];
                 }
             }
         }
     } else {
-        $itens = obterBaseElegivelItens($db, $comandaId, $config['cash_admin_enabled']);
-        $base = $itens['base'];
-        $taxa = round($base * $config['rate_percent'] / 100, 2);
-        if ($config['mode'] === 'pessoal' && $taxa > 0) {
+        if ($config['mode'] === 'pessoal' && $taxaGarcons > 0) {
             $bases = [];
             foreach ($itens['usuarios'] as $usuarioId => $usuario) {
                 $bases[$usuarioId] = $usuario['base'];
             }
-            $valores = dividirValorProporcional($taxa, $bases);
+            $valores = dividirValorProporcional($taxaGarcons, $bases);
             foreach ($itens['usuarios'] as $usuarioId => $usuario) {
                 if ($valores[$usuarioId] > 0) {
                     $distribuicoes[] = [
@@ -199,9 +227,9 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
     }
 
     $turnoId = null;
-    if ($config['mode'] === 'global') {
+    if (taxaServicoExigeTurno($config)) {
         $turnoId = $comanda['turno_caixa_id'] === null ? null : (int) $comanda['turno_caixa_id'];
-        if ($taxa > 0 && $turnoId === null) {
+        if (($taxaGarcons > 0 || $taxaEquipe > 0) && $turnoId === null) {
             $query = 'SELECT turno_caixa_id FROM turno_caixa_atual WHERE id = 1';
             if ($associarTurno) {
                 $query .= ' FOR UPDATE';
@@ -211,7 +239,7 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
             $currentTurno = $stmt->fetchColumn();
             if ($currentTurno === false || $currentTurno === null) {
                 if ($associarTurno) {
-                    throw new DomainException('Abra um turno de caixa antes de fechar comandas com taxa GLOBAL.');
+                    throw new DomainException('Abra um turno de caixa para distribuir a taxa de serviço global.');
                 }
             } else {
                 $turnoId = (int) $currentTurno;
@@ -235,7 +263,9 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
     }
 
     return [
-        'taxa' => $taxa,
+        'taxa' => round($taxaGarcons + $taxaEquipe, 2),
+        'taxa_garcons' => $taxaGarcons,
+        'taxa_equipe' => $taxaEquipe,
         'base' => $base,
         'distribuicoes' => $distribuicoes,
         'turno_id' => $turnoId

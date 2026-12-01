@@ -114,6 +114,16 @@ associar registros por nome. Antes de abrir comandas pelo cadastro legado,
 vincule cada garçom ativo à sua conta na Administração. Não publique a versão
 que consulta `garcons.usuario_id` antes de executar esta migração.
 
+Para habilitar as duas fatias da taxa única, execute também
+`migracao_taxa_servico_duas_fatias.sql` antes de publicar o código atualizado.
+Ela preserva o percentual antigo como percentual dos garçons, inicia o
+percentual da equipe em 0% e não altera comandas fechadas. O caixa exige um
+turno aberto quando houver distribuição GLOBAL dos garçons ou qualquer
+percentual destinado à equipe; os participantes de cada grupo são fotografados
+na abertura do turno. A taxa cobrada do cliente é a soma dos valores calculados
+para as duas fatias, e a antiga comissão por item deixa de ser gerada em novos
+lançamentos.
+
 Pagamentos parciais e registro de meios de pagamento não fazem parte desta
 migração. A tabela `turno_caixa_atual` é um controle singleton que deverá ser
 bloqueado dentro das transações pelo código da aplicação para manter um único

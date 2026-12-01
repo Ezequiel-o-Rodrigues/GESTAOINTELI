@@ -9,8 +9,9 @@ function openUserModal(user) {
     const userPerfil = document.getElementById('userPerfil');
     const userAtivo = document.getElementById('userAtivo');
     const userParticipaRateioGlobal = document.getElementById('userParticipaRateioGlobal');
+    const userParticipaRateioEquipe = document.getElementById('userParticipaRateioEquipe');
 
-    if (!modalEl || !userId || !userNome || !userEmail || !userSenha || !userPerfil || !userAtivo || !userParticipaRateioGlobal) {
+    if (!modalEl || !userId || !userNome || !userEmail || !userSenha || !userPerfil || !userAtivo || !userParticipaRateioGlobal || !userParticipaRateioEquipe) {
         console.error('Não foi possível abrir o formulário: os campos de usuário estão indisponíveis.');
         return;
     }
@@ -23,6 +24,7 @@ function openUserModal(user) {
         userPerfil.value = 'caixa';
         userAtivo.checked = true;
         userParticipaRateioGlobal.checked = false;
+        userParticipaRateioEquipe.checked = false;
     } else {
         userId.value = user.id || '';
         userNome.value = user.nome || '';
@@ -31,6 +33,7 @@ function openUserModal(user) {
         userPerfil.value = user.perfil || 'caixa';
         userAtivo.checked = !!user.ativo;
         userParticipaRateioGlobal.checked = !!user.participaRateioGlobal;
+        userParticipaRateioEquipe.checked = !!user.participaRateioEquipe;
     }
 
     userSenha.required = !userId.value;
@@ -48,6 +51,21 @@ function openUserModal(user) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    const waiterRate = document.getElementById('percentual_taxa_garcons');
+    const teamRate = document.getElementById('percentual_taxa_equipe');
+    const totalRate = document.getElementById('percentual-total-taxa');
+    const updateTotalRate = () => {
+        if (!waiterRate || !teamRate || !totalRate) return;
+        const total = (Number(waiterRate.value) || 0) + (Number(teamRate.value) || 0);
+        totalRate.textContent = `${total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+        const exceedsLimit = total > 100;
+        waiterRate.setCustomValidity(exceedsLimit ? 'A soma dos percentuais não pode exceder 100%.' : '');
+        teamRate.setCustomValidity(exceedsLimit ? 'A soma dos percentuais não pode exceder 100%.' : '');
+    };
+    if (waiterRate) waiterRate.addEventListener('input', updateTotalRate);
+    if (teamRate) teamRate.addEventListener('input', updateTotalRate);
+    updateTotalRate();
+
     const btnNovo = document.getElementById('btn-novo-usuario');
     if (btnNovo) btnNovo.addEventListener('click', () => openUserModal(null));
 
@@ -59,7 +77,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 email: this.dataset.email,
                 perfil: this.dataset.perfil,
                 ativo: this.dataset.ativo === '1',
-                participaRateioGlobal: this.dataset.participaRateioGlobal === '1'
+                participaRateioGlobal: this.dataset.participaRateioGlobal === '1',
+                participaRateioEquipe: this.dataset.participaRateioEquipe === '1'
             });
         });
     });

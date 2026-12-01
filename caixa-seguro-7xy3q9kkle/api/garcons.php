@@ -88,10 +88,14 @@ try {
         ];
     }
 
-    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'commission_rate'");
+    $stmt = $db->prepare(
+        "SELECT valor FROM configuracoes_sistema
+         WHERE chave IN ('percentual_taxa_garcons', 'tip_rate_percent')
+         ORDER BY chave = 'percentual_taxa_garcons' DESC LIMIT 1"
+    );
     $stmt->execute();
     $rate = $stmt->fetchColumn();
-    $rate = $rate !== false && is_numeric($rate) ? (float) $rate : 0;
+    $rate = $rate !== false && is_numeric($rate) ? (float) $rate / 100 : 0;
 
     echo json_encode([
         'success' => true,

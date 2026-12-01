@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $configTaxa = obterConfiguracaoTaxaServico($db);
         $turno = null;
-        if ($configTaxa['enabled'] && $configTaxa['mode'] === 'global') {
+        if (taxaServicoExigeTurno($configTaxa)) {
             $turno = obterTurnoAberto($db, true);
             if ($turno === null) {
                 throw new DomainException('Abra um turno de caixa antes de criar comandas com taxa GLOBAL.');

@@ -20,6 +20,7 @@ try {
         $config = obterConfiguracaoTaxaServico($db);
         $turno = obterTurnoAberto($db);
         $participantes = [];
+        $participantesEquipe = [];
         if ($turno) {
             $stmt = $db->prepare(
                 'SELECT usuario_id, nome_snapshot, perfil_snapshot
@@ -29,13 +30,24 @@ try {
             );
             $stmt->execute([(int) $turno['id']]);
             $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $stmt = $db->prepare(
+                'SELECT usuario_id, nome_snapshot, perfil_snapshot
+                 FROM turnos_caixa_participantes_equipe
+                 WHERE turno_caixa_id = ?
+                 ORDER BY nome_snapshot'
+            );
+            $stmt->execute([(int) $turno['id']]);
+            $participantesEquipe = $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
         responderTurnoCaixa(200, [
             'success' => true,
             'modalidade' => $config['mode'],
             'taxa_ativa' => $config['enabled'],
+            'percentual_taxa_garcons' => $config['waiter_rate_percent'],
+            'percentual_taxa_equipe' => $config['team_rate_percent'],
             'turno' => $turno,
-            'participantes' => $participantes
+            'participantes' => $participantes,
+            'participantes_equipe' => $participantesEquipe
         ]);
     }
 
@@ -61,8 +73,8 @@ try {
     $config = obterConfiguracaoTaxaServico($db);
 
     if ($action === 'open') {
-        if ($config['mode'] !== 'global') {
-            throw new DomainException('Selecione a modalidade GLOBAL antes de abrir um turno de rateio.');
+        if ($config['mode'] !== 'global' && $config['team_rate_percent'] <= 0) {
+            throw new DomainException('O turno só é necessário para rateio GLOBAL dos garçons ou para a fatia da equipe.');
         }
         if ($currentTurnoId !== false && $currentTurnoId !== null) {
             $stmt = $db->prepare("SELECT status FROM turnos_caixa WHERE id = ? FOR UPDATE");
@@ -73,15 +85,29 @@ try {
             $db->prepare('UPDATE turno_caixa_atual SET turno_caixa_id = NULL WHERE id = 1')->execute();
         }
 
+        $participantes = [];
+        if ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0) {
+            $stmt = $db->prepare(
+                'SELECT id, nome, perfil FROM usuarios
+                 WHERE ativo = 1 AND participa_rateio_global = 1
+                 ORDER BY id'
+            );
+            $stmt->execute();
+            $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+        if ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0 && !$participantes) {
+            throw new DomainException('Marque ao menos um usuário ativo como participante do rateio GLOBAL na Administração.');
+        }
+
         $stmt = $db->prepare(
             'SELECT id, nome, perfil FROM usuarios
-             WHERE ativo = 1 AND participa_rateio_global = 1
+             WHERE ativo = 1 AND participa_rateio_equipe = 1
              ORDER BY id'
         );
         $stmt->execute();
-        $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        if (!$participantes) {
-            throw new DomainException('Marque ao menos um usuário ativo como participante do rateio GLOBAL na Administração.');
+        $participantesEquipe = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($config['team_rate_percent'] > 0 && !$participantesEquipe) {
+            throw new DomainException('Marque ao menos um usuário ativo como participante do rateio da equipe na Administração.');
         }
 
         $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
@@ -99,6 +125,19 @@ try {
              VALUES (?, ?, ?, ?)'
         );
         foreach ($participantes as $participante) {
+            $stmt->execute([
+                $turnoId,
+                (int) $participante['id'],
+                (string) $participante['nome'],
+                (string) $participante['perfil']
+            ]);
+        }
+        $stmt = $db->prepare(
+            'INSERT INTO turnos_caixa_participantes_equipe
+                (turno_caixa_id, usuario_id, nome_snapshot, perfil_snapshot)
+             VALUES (?, ?, ?, ?)'
+        );
+        foreach ($participantesEquipe as $participante) {
             $stmt->execute([
                 $turnoId,
                 (int) $participante['id'],
@@ -129,14 +168,23 @@ try {
     }
 
     $stmt = $db->prepare(
-        "SELECT COALESCE(SUM(taxa_gorjeta), 0)
+        "SELECT COALESCE(SUM(taxa_servico_garcons_valor_snapshot), 0)
          FROM comandas
          WHERE turno_caixa_id = ?
            AND status = 'fechada'
            AND taxa_servico_modalidade_snapshot = 'global'"
     );
     $stmt->execute([$turnoId]);
-    $totalTaxa = round((float) $stmt->fetchColumn(), 2);
+    $totalTaxaGarcons = round((float) $stmt->fetchColumn(), 2);
+
+    $stmt = $db->prepare(
+        "SELECT COALESCE(SUM(taxa_servico_equipe_valor_snapshot), 0)
+         FROM comandas
+         WHERE turno_caixa_id = ? AND status = 'fechada'"
+    );
+    $stmt->execute([$turnoId]);
+    $totalTaxaEquipe = round((float) $stmt->fetchColumn(), 2);
+    $totalTaxa = round($totalTaxaGarcons + $totalTaxaEquipe, 2);
 
     $stmt = $db->prepare(
         'SELECT usuario_id, nome_snapshot
@@ -146,15 +194,15 @@ try {
     );
     $stmt->execute([$turnoId]);
     $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    if ($totalTaxa > 0 && !$participantes) {
-        throw new DomainException('O turno não possui participantes registrados para distribuir a taxa.');
+    if ($totalTaxaGarcons > 0 && !$participantes) {
+        throw new DomainException('O turno não possui participantes registrados para distribuir a fatia dos garçons.');
     }
 
     $bases = [];
     foreach ($participantes as $participante) {
         $bases[(int) $participante['usuario_id']] = 1;
     }
-    $valores = dividirValorProporcional($totalTaxa, $bases);
+    $valores = dividirValorProporcional($totalTaxaGarcons, $bases);
     $stmt = $db->prepare(
         'INSERT INTO gorjeta_distribuicoes_turno
             (turno_caixa_id, usuario_id, usuario_nome_snapshot, valor_distribuido)
@@ -167,6 +215,34 @@ try {
         $stmt->execute([$turnoId, (int) $participante['usuario_id'], $participante['nome_snapshot'], $valor]);
     }
 
+    $stmt = $db->prepare(
+        'SELECT usuario_id, nome_snapshot
+         FROM turnos_caixa_participantes_equipe
+         WHERE turno_caixa_id = ?
+         ORDER BY usuario_id'
+    );
+    $stmt->execute([$turnoId]);
+    $participantesEquipe = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if ($totalTaxaEquipe > 0 && !$participantesEquipe) {
+        throw new DomainException('O turno não possui participantes registrados para distribuir a fatia da equipe.');
+    }
+
+    $basesEquipe = [];
+    foreach ($participantesEquipe as $participante) {
+        $basesEquipe[(int) $participante['usuario_id']] = 1;
+    }
+    $valoresEquipe = dividirValorProporcional($totalTaxaEquipe, $basesEquipe);
+    $stmtEquipe = $db->prepare(
+        'INSERT INTO gorjeta_distribuicoes_turno_equipe
+            (turno_caixa_id, usuario_id, usuario_nome_snapshot, valor_distribuido)
+         VALUES (?, ?, ?, ?)'
+    );
+    foreach ($participantesEquipe as $participante) {
+        $valor = $valoresEquipe[(int) $participante['usuario_id']] ?? 0;
+        $totalDistribuido = round($totalDistribuido + $valor, 2);
+        $stmtEquipe->execute([$turnoId, (int) $participante['usuario_id'], $participante['nome_snapshot'], $valor]);
+    }
+
     $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
     $stmt = $db->prepare(
         "UPDATE turnos_caixa
@@ -175,10 +251,20 @@ try {
              fechado_por_nome_snapshot = ?,
              data_fechamento = NOW(),
              total_taxa_servico = ?,
+             total_taxa_garcons = ?,
+             total_taxa_equipe = ?,
              total_distribuido = ?
          WHERE id = ? AND status = 'aberto'"
     );
-    $stmt->execute([$usuario['id'], $usuario['nome'], $totalTaxa, $totalDistribuido, $turnoId]);
+    $stmt->execute([
+        $usuario['id'],
+        $usuario['nome'],
+        $totalTaxa,
+        $totalTaxaGarcons,
+        $totalTaxaEquipe,
+        $totalDistribuido,
+        $turnoId
+    ]);
     if ($stmt->rowCount() !== 1) {
         throw new DomainException('O turno já foi encerrado por outro operador.');
     }
@@ -190,6 +276,8 @@ try {
         'message' => 'Turno encerrado e gorjetas distribuídas.',
         'turno_id' => $turnoId,
         'total_taxa_servico' => $totalTaxa,
+        'total_taxa_garcons' => $totalTaxaGarcons,
+        'total_taxa_equipe' => $totalTaxaEquipe,
         'total_distribuido' => $totalDistribuido
     ]);
 } catch (DomainException $e) {

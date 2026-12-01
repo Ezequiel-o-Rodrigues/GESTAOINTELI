@@ -72,7 +72,7 @@ try {
     $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
     $configTaxa = obterConfiguracaoTaxaServico($db);
     $turno = null;
-    if ($configTaxa['enabled'] && $configTaxa['mode'] === 'global') {
+    if (taxaServicoExigeTurno($configTaxa)) {
         $turno = obterTurnoAberto($db, true);
         if ($turno === null) {
             $db->rollBack();

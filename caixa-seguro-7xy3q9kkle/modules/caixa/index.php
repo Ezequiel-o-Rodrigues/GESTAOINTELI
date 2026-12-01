@@ -72,10 +72,11 @@ try {
 
 $tip_mode_caixa = 'pessoal';
 $tip_enabled_caixa = false;
+$tip_rate_equipe_caixa = 0.0;
 try {
     $stmt_taxa_caixa = $db->prepare(
         "SELECT chave, valor FROM configuracoes_sistema
-         WHERE chave IN ('tip_distribution_mode', 'tip_enabled')"
+         WHERE chave IN ('tip_distribution_mode', 'tip_enabled', 'percentual_taxa_equipe')"
     );
     $stmt_taxa_caixa->execute();
     foreach ($stmt_taxa_caixa->fetchAll(PDO::FETCH_KEY_PAIR) as $chave => $valor) {
@@ -84,6 +85,9 @@ try {
         }
         if ($chave === 'tip_enabled') {
             $tip_enabled_caixa = $valor === '1';
+        }
+        if ($chave === 'percentual_taxa_equipe' && is_numeric($valor)) {
+            $tip_rate_equipe_caixa = (float) $valor;
         }
     }
 } catch (Exception $e) {
@@ -734,6 +738,7 @@ try {
             usarMapaMesas: <?= $usar_mapa_mesas_caixa ? 'true' : 'false' ?>,
             erroConfigMapaMesas: <?= $erro_config_mapa_mesas_caixa ? 'true' : 'false' ?>,
             tipDistributionMode: <?= json_encode($tip_mode_caixa) ?>,
+            tipTeamRate: <?= json_encode($tip_rate_equipe_caixa) ?>,
             tipEnabled: <?= $tip_enabled_caixa ? 'true' : 'false' ?>,
             cashierCsrfToken: <?= json_encode($_SESSION['csrf_cashier']) ?>
         }, window.appConfig || {});

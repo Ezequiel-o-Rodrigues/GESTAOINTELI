@@ -106,14 +106,17 @@ if (window.CaixaSystemAlreadyLoaded) {
             }
 
             const turnoAberto = !!data.turno;
-            panel.hidden = data.modalidade !== 'global' && !turnoAberto;
+            const precisaTurno = (data.taxa_ativa && Number(data.percentual_taxa_equipe) > 0)
+                || (data.taxa_ativa && data.modalidade === 'global' && Number(data.percentual_taxa_garcons) > 0);
+            const podeAbrirTurno = data.modalidade === 'global' || precisaTurno;
+            panel.hidden = !podeAbrirTurno && !turnoAberto;
             panel.classList.toggle('d-flex', !panel.hidden);
             if (!turnoAberto) {
                 status.textContent = data.taxa_ativa
-                    ? 'Nenhum turno aberto. Abra um turno para iniciar o rateio.'
+                    ? 'Nenhum turno aberto. Abra um turno para iniciar a distribuição global.'
                     : 'Taxa desativada. O turno pode ser aberto antes de ativá-la.';
                 if (participants) participants.textContent = '';
-                openButton.hidden = data.modalidade !== 'global';
+                openButton.hidden = !podeAbrirTurno;
                 closeButton.hidden = true;
                 return;
             }
@@ -123,13 +126,18 @@ if (window.CaixaSystemAlreadyLoaded) {
                 : '';
             status.textContent = `Turno #${data.turno.id} aberto${openedAt ? ` desde ${openedAt}` : ''}.`;
             if (participants) {
-                const names = (data.participantes || []).map((person) => person.nome_snapshot).filter(Boolean);
-                participants.textContent = names.length ? `Participantes: ${names.join(', ')}` : 'Sem participantes.';
+                const waiterNames = (data.participantes || []).map((person) => person.nome_snapshot).filter(Boolean);
+                const teamNames = (data.participantes_equipe || []).map((person) => person.nome_snapshot).filter(Boolean);
+                const groups = [];
+                if (waiterNames.length) groups.push(`Garçons: ${waiterNames.join(', ')}`);
+                if (teamNames.length) groups.push(`Equipe: ${teamNames.join(', ')}`);
+                participants.textContent = groups.length ? `Participantes — ${groups.join(' | ')}` : 'Sem participantes.';
             }
             openButton.hidden = true;
             closeButton.hidden = false;
         } catch (error) {
-            panel.hidden = window.appConfig.tipDistributionMode !== 'global';
+            panel.hidden = window.appConfig.tipDistributionMode !== 'global'
+                && !(window.appConfig.tipEnabled && Number(window.appConfig.tipTeamRate) > 0);
             panel.classList.toggle('d-flex', !panel.hidden);
             status.textContent = error.message || 'Não foi possível consultar o turno.';
             openButton.hidden = true;
@@ -878,7 +886,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         if (this.taxaGorjeta > 0) {
             const subtotalFormatado = this.totalComanda.toFixed(2).replace('.', ',');
             const gorjetaFormatada = this.taxaGorjeta.toFixed(2).replace('.', ',');
-            totalElement.innerHTML = `Total: R$ ${valorFormatado}<small class="cash-total-breakdown">Subtotal R$ ${subtotalFormatado} + gorjeta R$ ${gorjetaFormatada}</small>`;
+            totalElement.innerHTML = `Total: R$ ${valorFormatado}<small class="cash-total-breakdown">Subtotal R$ ${subtotalFormatado} + taxa de serviço R$ ${gorjetaFormatada}</small>`;
         } else {
             totalElement.textContent = 'R$ ' + valorFormatado;
         }
