@@ -120,11 +120,12 @@ try {
             c.data_venda,
             c.cliente_nome,
             c.mesa_numero,
-            MAX(COALESCE(u.nome, g.nome)) as garcom_nome,
+            MAX(COALESCE(u.nome, f.nome)) as garcom_nome,
             MAX(g.codigo) as garcom_codigo,
             GROUP_CONCAT(CONCAT(p.nome, '|', ic.quantidade, '|', ic.preco_unitario, '|', ic.subtotal) SEPARATOR ';') as itens
         FROM comandas c
         LEFT JOIN garcons g ON c.garcom_id = g.id
+        LEFT JOIN funcionarios f ON f.id = g.funcionario_id
         LEFT JOIN usuarios u ON c.garcom_usuario_id = u.id
         LEFT JOIN itens_comanda ic ON c.id = ic.comanda_id AND ic.cancelado_em IS NULL
         LEFT JOIN produtos p ON ic.produto_id = p.id

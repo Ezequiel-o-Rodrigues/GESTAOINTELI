@@ -7,9 +7,10 @@ function openUserModal(user) {
     const userEmail = document.getElementById('userEmail');
     const userSenha = document.getElementById('userSenha');
     const userPerfil = document.getElementById('userPerfil');
+    const userFuncionario = document.getElementById('userFuncionario');
     const userAtivo = document.getElementById('userAtivo');
 
-    if (!modalEl || !userId || !userNome || !userEmail || !userSenha || !userPerfil || !userAtivo) {
+    if (!modalEl || !userId || !userNome || !userEmail || !userSenha || !userPerfil || !userFuncionario || !userAtivo) {
         console.error('Não foi possível abrir o formulário: os campos de usuário estão indisponíveis.');
         return;
     }
@@ -20,6 +21,7 @@ function openUserModal(user) {
         userEmail.value = '';
         userSenha.value = '';
         userPerfil.value = 'caixa';
+        userFuncionario.value = '';
         userAtivo.checked = true;
     } else {
         userId.value = user.id || '';
@@ -27,9 +29,11 @@ function openUserModal(user) {
         userEmail.value = user.email || '';
         userSenha.value = '';
         userPerfil.value = user.perfil || 'caixa';
+        userFuncionario.value = user.funcionarioId || '';
         userAtivo.checked = !!user.ativo;
     }
 
+    atualizarFuncionariosDisponiveis(userFuncionario, userPerfil.value, userId.value, userFuncionario.value);
     userSenha.required = !userId.value;
     const title = document.getElementById('userModalTitle');
     const icon = document.createElement('i');
@@ -42,6 +46,28 @@ function openUserModal(user) {
     }
 
     window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+}
+
+function atualizarFuncionariosDisponiveis(select, perfil, usuarioId, funcionarioAtual) {
+    const categoriaPorPerfil = {
+        admin: 'admin',
+        caixa: 'caixa',
+        estoque: 'estoque',
+        garcom: 'garcom'
+    };
+    const categoriaEsperada = categoriaPorPerfil[perfil];
+    Array.from(select.options).forEach((option, index) => {
+        if (index === 0) return;
+        const linkedUser = option.dataset.linkedUser || '0';
+        const matchesProfile = option.dataset.categoria === categoriaEsperada;
+        const available = linkedUser === '0' || linkedUser === usuarioId || option.value === funcionarioAtual;
+        option.hidden = !matchesProfile || !available;
+        option.disabled = !matchesProfile || !available;
+    });
+    const selected = select.selectedOptions[0];
+    if (selected && (selected.hidden || selected.disabled)) {
+        select.value = '';
+    }
 }
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -62,6 +88,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const btnNovo = document.getElementById('btn-novo-usuario');
     if (btnNovo) btnNovo.addEventListener('click', () => openUserModal(null));
+    const userPerfil = document.getElementById('userPerfil');
+    const userFuncionario = document.getElementById('userFuncionario');
+    if (userPerfil && userFuncionario) {
+        userPerfil.addEventListener('change', () => {
+            atualizarFuncionariosDisponiveis(userFuncionario, userPerfil.value, document.getElementById('userId').value, userFuncionario.value);
+        });
+    }
 
     document.querySelectorAll('[data-edit-user]').forEach((button) => {
         button.addEventListener('click', function () {
@@ -70,6 +103,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 nome: this.dataset.nome,
                 email: this.dataset.email,
                 perfil: this.dataset.perfil,
+                funcionarioId: this.dataset.funcionarioId,
                 ativo: this.dataset.ativo === '1'
             });
         });

@@ -28,11 +28,12 @@ try {
                     FROM itens_livres il
                     WHERE il.comanda_id = c.id
                 ) AS valor_total,
-                COALESCE(u.nome, g.nome) AS garcom_nome
+                COALESCE(u.nome, f.nome) AS garcom_nome
          FROM comandas c
          LEFT JOIN usuarios u ON u.id = c.garcom_usuario_id
          LEFT JOIN usuarios titular ON titular.id = c.titular_usuario_id
          LEFT JOIN garcons g ON g.id = c.garcom_id
+         LEFT JOIN funcionarios f ON f.id = g.funcionario_id
          WHERE c.status = 'aberta'
          ORDER BY c.created_at DESC, c.id DESC"
     );

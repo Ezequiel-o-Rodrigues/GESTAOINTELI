@@ -9,7 +9,14 @@ function obterTaxaComissao(PDO $db): float
 
 function buscarGarcomAtivo(PDO $db, int $usuarioId): array
 {
-    $stmt = $db->prepare("SELECT id, nome FROM usuarios WHERE id = ? AND perfil = 'garcom' AND ativo = 1");
+    $stmt = $db->prepare(
+        "SELECT u.id, u.nome
+         FROM usuarios u
+         JOIN funcionarios f ON f.id = u.funcionario_id
+         JOIN garcons g ON g.funcionario_id = f.id AND g.ativo = 1
+         WHERE u.id = ? AND u.perfil = 'garcom' AND u.ativo = 1
+           AND f.categoria = 'garcom' AND f.ativo = 1"
+    );
     $stmt->execute([$usuarioId]);
     $garcom = $stmt->fetch(PDO::FETCH_ASSOC);
 

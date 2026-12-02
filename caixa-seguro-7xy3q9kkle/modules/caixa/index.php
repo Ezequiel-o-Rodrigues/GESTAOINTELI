@@ -54,7 +54,13 @@ try {
     $categorias = [];
 }
   // BUSCAR GARÇONS ATIVOS
-    $query_garcons = "SELECT id, nome, codigo FROM garcons WHERE ativo = 1 ORDER BY codigo";
+    $query_garcons = "SELECT g.id, f.nome, g.codigo
+                      FROM garcons g
+                      JOIN funcionarios f ON f.id = g.funcionario_id
+                      JOIN usuarios u ON u.funcionario_id = f.id
+                      WHERE g.ativo = 1 AND f.ativo = 1 AND f.categoria = 'garcom'
+                        AND u.ativo = 1 AND u.perfil = 'garcom'
+                      ORDER BY g.codigo";
     $stmt_garcons = $db->prepare($query_garcons);
     $stmt_garcons->execute();
     $garcons = $stmt_garcons->fetchAll(PDO::FETCH_ASSOC);

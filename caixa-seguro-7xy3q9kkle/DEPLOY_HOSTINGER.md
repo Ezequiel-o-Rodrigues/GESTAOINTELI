@@ -126,14 +126,30 @@ lançamentos.
 
 Para habilitar as categorias operacionais, faça backup e execute
 `migracao_categoria_funcionarios.sql` depois das migrações do motor de gorjetas,
-do vínculo com usuários e das duas fatias. Os funcionários existentes recebem
-a categoria `garcom`; revise as demais categorias e vincule contas ativas na
-Administração antes de abrir o rateio. A fatia dos garçons considera apenas a
-categoria `garcom`; a fatia da equipe inclui funcionários ativos vinculados de
-`cozinha`, `cumim`, `garcom` e `limpeza`. Os participantes e valores são
-fotografados no fechamento/encerramento do turno, sem recalcular comandas
-fechadas. O perfil que abriu a comanda também é fotografado para o filtro
-Caixa/Admin, e o estado desse filtro fica registrado no snapshot do fechamento.
+do vínculo com usuários e das duas fatias. Em seguida, execute
+`migracao_normalizacao_funcionarios.sql`. Ela cria o cadastro central
+`funcionarios`, migra para ele os garçons existentes e cria um cadastro de
+funcionário para cada conta existente sem associação. A migração preserva os
+registros legados usados pelas comandas, mas remove de `garcons` os campos
+duplicados de e-mail, categoria e vínculo com usuário; a associação passa a
+existir somente em `usuarios.funcionario_id`. Não execute novamente as
+migrações legadas de e-mail, vínculo ou categoria depois da normalização.
+
+O cadastro de funcionários inclui todas as categorias e não exige conta. A
+tabela `usuarios` continua contendo somente contas de acesso: cada conta deve
+ser associada a um funcionário da mesma categoria de acesso (Admin, Caixa,
+Estoque ou Garçom). Um funcionário pode não ter conta. Para garçons, informe
+também o código usado para abrir comandas e associe uma conta ativa com perfil
+Garçom antes de liberar o acesso.
+
+A fatia específica dos garçons considera somente funcionários Garçom ativos
+com conta ativa. A fatia da equipe inclui igualmente todos os funcionários
+ativos de qualquer categoria, exceto Garçom, mesmo sem conta. Assim, um garçom
+não recebe a fatia geral da equipe além da fatia própria. A migração cria
+snapshots e tabelas de distribuição por funcionário, preserva os registros
+financeiros anteriores e não recalcula comandas fechadas. O perfil que abriu a
+comanda também é fotografado para o filtro Caixa/Admin, e o estado desse filtro
+fica registrado no snapshot do fechamento.
 
 Pagamentos parciais e registro de meios de pagamento não fazem parte desta
 migração. A tabela `turno_caixa_atual` é um controle singleton que deverá ser

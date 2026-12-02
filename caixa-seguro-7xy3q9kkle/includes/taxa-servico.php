@@ -71,33 +71,38 @@ function usuarioGeraTaxaServico(string $perfil, bool $caixaAdminHabilitado): boo
 
 function obterFuncionariosElegiveisTaxa(PDO $db, ?string $categoria = null): array
 {
-    $categorias = ['cozinha', 'cumim', 'garcom', 'limpeza'];
-    if ($categoria !== null && !in_array($categoria, $categorias, true)) {
+    if ($categoria !== null && $categoria !== 'garcom') {
         throw new InvalidArgumentException('Categoria de funcionário inválida.');
     }
 
-    $sql = 'SELECT g.usuario_id, u.nome, u.perfil, g.categoria
-            FROM garcons g
-            JOIN usuarios u ON u.id = g.usuario_id
-            WHERE g.ativo = 1 AND u.ativo = 1';
-    $params = [];
-    if ($categoria !== null) {
-        $sql .= ' AND g.categoria = ?';
-        $params[] = $categoria;
-    } else {
-        $sql .= " AND g.categoria IN ('cozinha', 'cumim', 'garcom', 'limpeza')";
-    }
-    $sql .= ' ORDER BY g.usuario_id';
-
-    $stmt = $db->prepare($sql);
-    $stmt->execute($params);
+    $where = $categoria === 'garcom'
+        ? "f.categoria = 'garcom' AND u.id IS NOT NULL AND u.perfil = 'garcom'"
+        : "f.categoria <> 'garcom'";
+    $stmt = $db->prepare(
+        'SELECT f.id AS funcionario_id, f.nome AS funcionario_nome, f.categoria,
+                u.id AS usuario_id, u.nome AS usuario_nome, u.perfil
+         FROM funcionarios f
+         LEFT JOIN usuarios u ON u.funcionario_id = f.id AND u.ativo = 1
+         LEFT JOIN garcons g ON g.funcionario_id = f.id AND g.ativo = 1
+         WHERE f.ativo = 1 AND ' . $where . '
+           AND (:categoria <> \'garcom\' OR g.id IS NOT NULL)
+         ORDER BY f.id'
+    );
+    $stmt->execute(['categoria' => $categoria ?? 'equipe']);
     $funcionarios = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $funcionario) {
-        $usuarioId = (int) $funcionario['usuario_id'];
-        $funcionarios[$usuarioId] = [
+        $usuarioId = $funcionario['usuario_id'] === null ? null : (int) $funcionario['usuario_id'];
+        $id = $categoria === 'garcom' ? $usuarioId : (int) $funcionario['funcionario_id'];
+        if ($id === null) {
+            continue;
+        }
+        $funcionarios[$id] = [
+            'funcionario_id' => (int) $funcionario['funcionario_id'],
             'usuario_id' => $usuarioId,
-            'nome' => (string) $funcionario['nome'],
-            'perfil' => (string) $funcionario['perfil'],
+            'nome' => $categoria === 'garcom'
+                ? (string) $funcionario['usuario_nome']
+                : (string) $funcionario['funcionario_nome'],
+            'perfil' => $funcionario['perfil'] === null ? null : (string) $funcionario['perfil'],
             'categoria' => (string) $funcionario['categoria']
         ];
     }
@@ -248,6 +253,7 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
                 $titular = $garconsElegiveis[(int) $titularId];
                 if ($taxaGarconsCalculada > 0) {
                     $distribuicoes[] = [
+                        'funcionario_id' => (int) $titular['funcionario_id'],
                         'usuario_id' => (int) $titular['usuario_id'],
                         'nome' => (string) $titular['nome'],
                         'categoria' => (string) $titular['categoria'],
@@ -264,6 +270,7 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
             foreach ($bases as $usuarioId => $baseGarcom) {
                 if (($valores[$usuarioId] ?? 0) > 0) {
                     $distribuicoes[] = [
+                        'funcionario_id' => (int) $garconsElegiveis[$usuarioId]['funcionario_id'],
                         'usuario_id' => $usuarioId,
                         'nome' => $garconsElegiveis[$usuarioId]['nome'],
                         'categoria' => $garconsElegiveis[$usuarioId]['categoria'],
@@ -329,14 +336,15 @@ function gravarDistribuicoesComanda(PDO $db, int $comandaId, array $calculo, str
 
     $stmt = $db->prepare(
         'INSERT INTO gorjeta_distribuicoes_comanda
-            (comanda_id, turno_caixa_id, modalidade, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_base, valor_distribuido)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            (comanda_id, turno_caixa_id, modalidade, funcionario_id, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_base, valor_distribuido)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     foreach ($calculo['distribuicoes'] as $distribuicao) {
         $stmt->execute([
             $comandaId,
             $calculo['turno_id'],
             $modalidade,
+            $distribuicao['funcionario_id'],
             $distribuicao['usuario_id'],
             $distribuicao['nome'],
             $distribuicao['categoria'],

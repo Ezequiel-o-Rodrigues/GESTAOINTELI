@@ -35,15 +35,18 @@ function adminColumnExists(PDO $db, string $table, string $column): bool
     return (int) $stmt->fetchColumn() > 0;
 }
 
-$hasGarcomUsuarioColumn = adminColumnExists($db, 'garcons', 'usuario_id');
 $hasTeamRateioColumn = adminColumnExists($db, 'usuarios', 'participa_rateio_equipe');
-$hasFuncionarioCategoriaColumn = adminColumnExists($db, 'garcons', 'categoria');
-$hasFuncionarioEmailColumn = adminColumnExists($db, 'garcons', 'email');
+$hasFuncionarioTable = adminColumnExists($db, 'funcionarios', 'id');
+$hasUsuarioFuncionarioColumn = adminColumnExists($db, 'usuarios', 'funcionario_id');
 $categoriasFuncionarios = [
     'cozinha' => 'Cozinha',
     'cumim' => 'Cumim',
     'garcom' => 'Garçom',
-    'limpeza' => 'Limpeza'
+    'limpeza' => 'Limpeza',
+    'caixa' => 'Caixa',
+    'admin' => 'Administração',
+    'estoque' => 'Estoque',
+    'outro' => 'Outro'
 ];
 
 if (!isset($_SESSION['csrf_admin_user'])) {
@@ -65,7 +68,7 @@ $action = $_POST['action'] ?? '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (in_array($action, [
-            'save_user', 'toggle_user', 'delete_user', 'save_tip_settings', 'save_garcom_usuario',
+            'save_user', 'toggle_user', 'delete_user', 'save_tip_settings', 'save_funcionario_usuario',
             'save_garcom', 'toggle_garcom', 'remove_garcom', 'toggle_mapa_mesas'
         ], true)
             && !hash_equals($_SESSION['csrf_admin_user'], (string) ($_POST['csrf_token'] ?? ''))) {
@@ -73,12 +76,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'save_user') {
+            if (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn) {
+                throw new Exception('Execute migracao_normalizacao_funcionarios.sql antes de cadastrar ou editar contas de acesso.');
+            }
             $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
             $nome = trim((string) ($_POST['nome'] ?? ''));
             $email = trim((string) ($_POST['email'] ?? ''));
             $perfil = strtolower(trim((string) ($_POST['perfil'] ?? 'caixa')));
+            $funcionarioId = filter_var($_POST['funcionario_id'] ?? null, FILTER_VALIDATE_INT);
             $ativo = isset($_POST['ativo']) ? 1 : 0;
             $senha = (string) ($_POST['senha'] ?? '');
+            $funcionarioAtualId = null;
+            if ($id !== null) {
+                $stmt = $db->prepare('SELECT funcionario_id FROM usuarios WHERE id = ?');
+                $stmt->execute([$id]);
+                $funcionarioAtualId = $stmt->fetchColumn();
+                if ($funcionarioAtualId === false) {
+                    throw new Exception('Usuário não encontrado.');
+                }
+            }
 
             if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 throw new Exception('Informe um nome e um e-mail válido.');
@@ -86,10 +102,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!in_array($perfil, ['admin', 'caixa', 'estoque', 'garcom'], true)) {
                 throw new Exception('Perfil inválido.');
             }
+            $categoriasPorPerfil = [
+                'admin' => 'admin',
+                'caixa' => 'caixa',
+                'estoque' => 'estoque',
+                'garcom' => 'garcom'
+            ];
+            if ($funcionarioId === false || $funcionarioId < 1) {
+                throw new Exception('Selecione o funcionário que terá acesso ao sistema.');
+            }
+            $stmt = $db->prepare('SELECT categoria, ativo FROM funcionarios WHERE id = ?');
+            $stmt->execute([$funcionarioId]);
+            $funcionarioConta = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$funcionarioConta
+                || ((int) $funcionarioConta['ativo'] !== 1 && (int) $funcionarioAtualId !== (int) $funcionarioId)) {
+                throw new Exception('O funcionário selecionado não existe ou está inativo.');
+            }
+            if ($funcionarioConta['categoria'] !== $categoriasPorPerfil[$perfil]) {
+                throw new Exception('O perfil de acesso deve corresponder à categoria do funcionário.');
+            }
+            if ($perfil === 'garcom') {
+                $stmt = $db->prepare('SELECT id FROM garcons WHERE funcionario_id = ? AND ativo = 1');
+                $stmt->execute([$funcionarioId]);
+                if (!$stmt->fetchColumn()) {
+                    throw new Exception('Edite o funcionário e informe um código ativo antes de criar a conta de garçom.');
+                }
+            }
+            $stmt = $db->prepare('SELECT id FROM usuarios WHERE funcionario_id = ? AND id <> ?');
+            $stmt->execute([$funcionarioId, $id ?? 0]);
+            if ($stmt->fetchColumn()) {
+                throw new Exception('Este funcionário já possui uma conta de acesso vinculada.');
+            }
             if (($id === null || $senha !== '') && strlen($senha) < 8) {
                 throw new Exception('A senha deve ter pelo menos 8 caracteres.');
             }
 
+            $db->beginTransaction();
             if ($id) {
                 $stmt = $db->prepare('SELECT perfil, ativo FROM usuarios WHERE id = ?');
                 $stmt->execute([$id]);
@@ -105,8 +153,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ensureAnotherActiveAdmin($db, $id);
                 }
 
-                $fields = ['nome = ?', 'email = ?', 'perfil = ?', 'ativo = ?'];
-                $values = [$nome, $email, $perfil, $ativo];
+                $fields = ['nome = ?', 'email = ?', 'perfil = ?', 'ativo = ?', 'funcionario_id = ?'];
+                $values = [$nome, $email, $perfil, $ativo, $funcionarioId];
                 if ($senha !== '') {
                     $fields[] = 'senha = ?';
                     $values[] = password_hash($senha, PASSWORD_DEFAULT);
@@ -117,9 +165,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['sucesso'] = 'Usuário atualizado com sucesso.';
             } else {
                 if (empty($senha)) throw new Exception('Senha é obrigatória para novo usuário.');
-                $columns = ['nome', 'email', 'senha', 'perfil', 'ativo', 'created_at'];
-                $placeholders = ['?', '?', '?', '?', '?', 'NOW()'];
-                $values = [$nome, $email, password_hash($senha, PASSWORD_DEFAULT), $perfil, $ativo];
+                $columns = ['nome', 'email', 'senha', 'perfil', 'ativo', 'funcionario_id', 'created_at'];
+                $placeholders = ['?', '?', '?', '?', '?', '?', 'NOW()'];
+                $values = [$nome, $email, password_hash($senha, PASSWORD_DEFAULT), $perfil, $ativo, $funcionarioId];
                 $stmt = $db->prepare(
                     'INSERT INTO usuarios (' . implode(', ', $columns) . ')
                      VALUES (' . implode(', ', $placeholders) . ')'
@@ -127,6 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute($values);
                 $_SESSION['sucesso'] = 'Usuário criado com sucesso.';
             }
+            $db->commit();
             header('Location: ' . $adminRedirectUrl); exit;
         }
 
@@ -187,8 +236,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $taxaAtiva = isset($_POST['tip_enabled']);
             if ($taxaAtiva && ($waiterRate > 0 || $teamRate > 0)
-                && (!$hasFuncionarioCategoriaColumn || !$hasGarcomUsuarioColumn)) {
-                throw new Exception('Execute migracao_vinculo_garcons_usuario.sql e migracao_categoria_funcionarios.sql antes de ativar o rateio por categoria.');
+                && (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn)) {
+                throw new Exception('Execute migracao_normalizacao_funcionarios.sql antes de ativar o rateio por categoria.');
             }
             $mode = (string) ($_POST['tip_distribution_mode'] ?? '');
             if (!in_array($mode, ['global', 'por_mesa', 'pessoal'], true)) {
@@ -226,49 +275,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        if ($action === 'save_garcom_usuario') {
-            if (!$hasGarcomUsuarioColumn) {
-                throw new Exception('Execute migracao_vinculo_garcons_usuario.sql para habilitar o vínculo das contas dos garçons.');
+        if ($action === 'save_funcionario_usuario') {
+            if (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn) {
+                throw new Exception('Execute migracao_normalizacao_funcionarios.sql para habilitar o vínculo das contas.');
             }
-            $garcomId = filter_var($_POST['garcom_id'] ?? null, FILTER_VALIDATE_INT);
+            $funcionarioId = filter_var($_POST['funcionario_id'] ?? null, FILTER_VALIDATE_INT);
             $usuarioId = filter_var($_POST['usuario_id'] ?? null, FILTER_VALIDATE_INT);
-            if (!$garcomId || $garcomId < 1 || $usuarioId === false || $usuarioId < 0) {
+            if (!$funcionarioId || $funcionarioId < 1 || $usuarioId === false || $usuarioId < 0) {
                 throw new Exception('Selecione um funcionário e uma conta válidos.');
             }
+            $stmt = $db->prepare('SELECT categoria, ativo FROM funcionarios WHERE id = ?');
+            $stmt->execute([$funcionarioId]);
+            $funcionarioVinculo = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$funcionarioVinculo) {
+                throw new Exception('Funcionário não encontrado.');
+            }
+            $categoriaFuncionario = $funcionarioVinculo['categoria'];
+            $perfilPorCategoria = [
+                'admin' => 'admin',
+                'caixa' => 'caixa',
+                'estoque' => 'estoque',
+                'garcom' => 'garcom'
+            ];
+            $stmt = $db->prepare('SELECT id FROM usuarios WHERE funcionario_id = ?');
+            $stmt->execute([$funcionarioId]);
+            $usuarioAtualId = $stmt->fetchColumn();
             if ($usuarioId > 0) {
-                $stmt = $db->prepare('SELECT id, ativo FROM usuarios WHERE id = ?');
+                $stmt = $db->prepare('SELECT id, perfil, funcionario_id FROM usuarios WHERE id = ?');
                 $stmt->execute([$usuarioId]);
                 $usuarioVinculado = $stmt->fetch(PDO::FETCH_ASSOC);
                 if (!$usuarioVinculado) {
                     throw new Exception('A conta vinculada não existe.');
                 }
-                if ((int) $usuarioVinculado['ativo'] !== 1) {
-                    $stmt = $db->prepare('SELECT usuario_id FROM garcons WHERE id = ?');
-                    $stmt->execute([$garcomId]);
-                    if ((int) $stmt->fetchColumn() !== (int) $usuarioId) {
-                        throw new Exception('A nova conta vinculada precisa estar ativa.');
+                if ((int) $funcionarioVinculo['ativo'] !== 1
+                    && (int) $usuarioVinculado['funcionario_id'] !== (int) $funcionarioId) {
+                    throw new Exception('Ative o funcionário antes de vinculá-lo a uma conta.');
+                }
+                if (!isset($perfilPorCategoria[$categoriaFuncionario])
+                    || $usuarioVinculado['perfil'] !== $perfilPorCategoria[$categoriaFuncionario]) {
+                    throw new Exception('O perfil da conta deve corresponder à categoria do funcionário.');
+                }
+                if ($usuarioVinculado['funcionario_id'] !== null
+                    && (int) $usuarioVinculado['funcionario_id'] !== (int) $funcionarioId) {
+                    throw new Exception('Esta conta já está vinculada a outro funcionário.');
+                }
+                if ($categoriaFuncionario === 'garcom') {
+                    $stmt = $db->prepare('SELECT id FROM garcons WHERE funcionario_id = ? AND ativo = 1');
+                    $stmt->execute([$funcionarioId]);
+                    if (!$stmt->fetchColumn()) {
+                        throw new Exception('Edite o funcionário e informe um código ativo antes de vincular a conta de garçom.');
                     }
                 }
             }
 
-            $stmt = $db->prepare('UPDATE garcons SET usuario_id = ? WHERE id = ?');
-            $stmt->execute([$usuarioId > 0 ? $usuarioId : null, $garcomId]);
-            $_SESSION['sucesso'] = 'Vínculo da conta do funcionário atualizado.';
+            $db->beginTransaction();
+            if ($usuarioAtualId !== false && (int) $usuarioAtualId !== (int) $usuarioId) {
+                $stmt = $db->prepare('UPDATE usuarios SET funcionario_id = NULL WHERE id = ?');
+                $stmt->execute([(int) $usuarioAtualId]);
+            }
+            if ($usuarioId > 0) {
+                $stmt = $db->prepare('UPDATE usuarios SET funcionario_id = ? WHERE id = ?');
+                $stmt->execute([$funcionarioId, $usuarioId]);
+            }
+            $db->commit();
+            $_SESSION['sucesso'] = 'Conta vinculada ao funcionário atualizado.';
             header('Location: ' . $adminRedirectUrl);
             exit;
         }
 
         if ($action === 'save_garcom') {
-            if (!$hasFuncionarioEmailColumn) {
-                throw new Exception('Execute migracao_email_funcionarios.sql antes de cadastrar ou editar funcionários.');
+            if (!$hasFuncionarioTable) {
+                throw new Exception('Execute migracao_normalizacao_funcionarios.sql antes de cadastrar ou editar funcionários.');
             }
-            if (!$hasFuncionarioCategoriaColumn) {
-                throw new Exception('Execute migracao_categoria_funcionarios.sql antes de cadastrar ou editar funcionários.');
-            }
-            $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
-            $nome = trim($_POST['nome'] ?? '');
+            $id = !empty($_POST['id']) ? (int) $_POST['id'] : null;
+            $nome = trim((string) ($_POST['nome'] ?? ''));
             $email = trim((string) ($_POST['email'] ?? ''));
-            $codigo = trim($_POST['codigo'] ?? '');
+            $codigo = trim((string) ($_POST['codigo'] ?? ''));
             $categoria = (string) ($_POST['categoria'] ?? '');
             $ativo = isset($_POST['ativo']) ? 1 : 0;
 
@@ -279,33 +361,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!array_key_exists($categoria, $categoriasFuncionarios)) {
                 throw new Exception('Selecione uma categoria válida para o funcionário.');
             }
-
-            if ($id) {
-                $stmt = $db->prepare("UPDATE garcons SET nome = ?, email = ?, codigo = ?, categoria = ?, ativo = ? WHERE id = ?");
-                $stmt->execute([$nome, $email !== '' ? $email : null, $codigo, $categoria, $ativo, $id]);
-                $_SESSION['sucesso'] = 'Funcionário atualizado com sucesso.';
-            } else {
-                $stmt = $db->prepare("INSERT INTO garcons (nome, email, codigo, categoria, ativo, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
-                $stmt->execute([$nome, $email !== '' ? $email : null, $codigo, $categoria, $ativo]);
-                $_SESSION['sucesso'] = 'Funcionário criado com sucesso.';
+            if ($categoria === 'garcom' && ($codigo === '' || strlen($codigo) > 10)) {
+                throw new Exception('Informe um código de até 10 caracteres para o garçom.');
             }
-            header('Location: ' . $adminRedirectUrl); exit;
+
+            $db->beginTransaction();
+            if ($id) {
+                $stmt = $db->prepare('SELECT categoria FROM funcionarios WHERE id = ?');
+                $stmt->execute([$id]);
+                if ($stmt->fetchColumn() === false) {
+                    throw new Exception('Funcionário não encontrado.');
+                }
+                $perfilPorCategoria = ['admin' => 'admin', 'caixa' => 'caixa', 'estoque' => 'estoque', 'garcom' => 'garcom'];
+                $stmt = $db->prepare('SELECT perfil FROM usuarios WHERE funcionario_id = ?');
+                $stmt->execute([$id]);
+                $perfilVinculado = $stmt->fetchColumn();
+                if ($perfilVinculado !== false
+                    && (!isset($perfilPorCategoria[$categoria]) || $perfilVinculado !== $perfilPorCategoria[$categoria])) {
+                    throw new Exception('Antes de alterar a categoria, ajuste ou remova a conta de acesso vinculada.');
+                }
+                $stmt = $db->prepare('UPDATE funcionarios SET nome = ?, email = ?, categoria = ?, ativo = ? WHERE id = ?');
+                $stmt->execute([$nome, $email !== '' ? $email : null, $categoria, $ativo, $id]);
+            } else {
+                $stmt = $db->prepare(
+                    'INSERT INTO funcionarios (nome, email, categoria, ativo, created_at)
+                     VALUES (?, ?, ?, ?, NOW())'
+                );
+                $stmt->execute([$nome, $email !== '' ? $email : null, $categoria, $ativo]);
+                $id = (int) $db->lastInsertId();
+            }
+
+            $stmt = $db->prepare('SELECT id FROM garcons WHERE funcionario_id = ?');
+            $stmt->execute([$id]);
+            $garcomId = $stmt->fetchColumn();
+            if ($categoria === 'garcom') {
+                if ($garcomId !== false) {
+                    $stmt = $db->prepare(
+                        'UPDATE garcons SET nome = ?, codigo = ?, ativo = ? WHERE funcionario_id = ?'
+                    );
+                    $stmt->execute([$nome, $codigo, $ativo, $id]);
+                } else {
+                    $stmt = $db->prepare(
+                        'INSERT INTO garcons (nome, codigo, ativo, created_at, funcionario_id)
+                         VALUES (?, ?, ?, NOW(), ?)'
+                    );
+                    $stmt->execute([$nome, $codigo, $ativo, $id]);
+                }
+            } elseif ($garcomId !== false) {
+                $stmt = $db->prepare('UPDATE garcons SET ativo = 0 WHERE funcionario_id = ?');
+                $stmt->execute([$id]);
+            }
+            $db->commit();
+            $_SESSION['sucesso'] = !empty($_POST['id'])
+                ? 'Funcionário atualizado com sucesso.'
+                : 'Funcionário criado com sucesso.';
+            header('Location: ' . $adminRedirectUrl);
+            exit;
         }
 
         if ($action === 'toggle_garcom') {
-            $id = (int)($_POST['id'] ?? 0);
-            $stmt = $db->prepare('UPDATE garcons SET ativo = NOT ativo WHERE id = ?');
+            $id = (int) ($_POST['id'] ?? 0);
+            $stmt = $db->prepare('UPDATE funcionarios SET ativo = NOT ativo WHERE id = ?');
             $stmt->execute([$id]);
+            $stmt = $db->prepare('UPDATE garcons SET ativo = (SELECT ativo FROM funcionarios WHERE id = ?) WHERE funcionario_id = ?');
+            $stmt->execute([$id, $id]);
             $_SESSION['sucesso'] = 'Status do funcionário alterado.';
-            header('Location: ' . $adminRedirectUrl); exit;
+            header('Location: ' . $adminRedirectUrl);
+            exit;
         }
 
         if ($action === 'remove_garcom') {
-            $id = (int)($_POST['id'] ?? 0);
-            $stmt = $db->prepare('UPDATE garcons SET ativo = 0 WHERE id = ?');
+            $id = (int) ($_POST['id'] ?? 0);
+            $stmt = $db->prepare('UPDATE funcionarios SET ativo = 0 WHERE id = ?');
             $stmt->execute([$id]);
-            $_SESSION['sucesso'] = 'Garçom removido da lista.';
-            header('Location: ' . $adminRedirectUrl); exit;
+            $stmt = $db->prepare('UPDATE garcons SET ativo = 0 WHERE funcionario_id = ?');
+            $stmt->execute([$id]);
+            $_SESSION['sucesso'] = 'Funcionário removido da lista.';
+            header('Location: ' . $adminRedirectUrl);
+            exit;
         }
 
         if ($action === 'toggle_mapa_mesas') {
@@ -329,11 +462,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if ($adminPage === 'usuarios') {
-    $stmt = $db->prepare(
-        'SELECT id, nome, email, perfil, ativo, created_at FROM usuarios ORDER BY id DESC'
-    );
-    $stmt->execute();
-    $usuarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $funcionariosParaConta = [];
+    if ($hasFuncionarioTable && $hasUsuarioFuncionarioColumn) {
+        $stmt = $db->prepare(
+            'SELECT u.id, u.nome, u.email, u.perfil, u.ativo, u.funcionario_id,
+                    f.nome AS funcionario_nome, u.created_at
+             FROM usuarios u
+             LEFT JOIN funcionarios f ON f.id = u.funcionario_id
+             ORDER BY u.id DESC'
+        );
+        $stmt->execute();
+        $usuarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt = $db->prepare(
+            'SELECT f.id, f.nome, f.categoria, f.ativo, u.id AS usuario_id
+             FROM funcionarios f
+             LEFT JOIN usuarios u ON u.funcionario_id = f.id
+             WHERE f.ativo = 1 OR u.id IS NOT NULL
+             ORDER BY f.nome'
+        );
+        $stmt->execute();
+        $funcionariosParaConta = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $stmt = $db->prepare('SELECT id, nome, email, perfil, ativo, NULL AS funcionario_id, NULL AS funcionario_nome, created_at FROM usuarios ORDER BY id DESC');
+        $stmt->execute();
+        $usuarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
 
 if ($adminPage === 'funcionarios') {
@@ -346,32 +499,37 @@ if ($adminPage === 'funcionarios') {
     if (!in_array($filtroStatusFuncionario, ['ativos', 'inativos', 'todos'], true)) {
         $filtroStatusFuncionario = 'ativos';
     }
-    $garcomUsuarioSelect = $hasGarcomUsuarioColumn ? 'usuario_id' : 'NULL AS usuario_id';
-    $categoriaSelect = $hasFuncionarioCategoriaColumn ? 'categoria' : "'garcom' AS categoria";
-    $emailFuncionarioSelect = $hasFuncionarioEmailColumn ? 'email' : 'NULL AS email';
-    $sqlFuncionarios = 'SELECT id, nome, ' . $emailFuncionarioSelect . ', codigo, ativo, ' . $categoriaSelect . ', '
-        . $garcomUsuarioSelect . ', created_at FROM garcons';
-    $condicoesFuncionarios = [];
-    $paramsFuncionarios = [];
-    if ($hasFuncionarioCategoriaColumn && $filtroCategoriaFuncionario !== 'todas') {
-        $condicoesFuncionarios[] = 'categoria = ?';
-        $paramsFuncionarios[] = $filtroCategoriaFuncionario;
+    $funcionarios = [];
+    $usuariosVinculaveis = [];
+    if ($hasFuncionarioTable && $hasUsuarioFuncionarioColumn) {
+        $sqlFuncionarios = 'SELECT f.id, f.nome, f.email, f.categoria, f.ativo, f.created_at,
+                                   g.codigo, u.id AS usuario_id, u.nome AS usuario_nome,
+                                   u.email AS usuario_email, u.ativo AS usuario_ativo
+                            FROM funcionarios f
+                            LEFT JOIN garcons g ON g.funcionario_id = f.id
+                            LEFT JOIN usuarios u ON u.funcionario_id = f.id';
+        $condicoesFuncionarios = [];
+        $paramsFuncionarios = [];
+        if ($filtroCategoriaFuncionario !== 'todas') {
+            $condicoesFuncionarios[] = 'f.categoria = ?';
+            $paramsFuncionarios[] = $filtroCategoriaFuncionario;
+        }
+        if ($filtroStatusFuncionario === 'ativos') {
+            $condicoesFuncionarios[] = 'f.ativo = 1';
+        } elseif ($filtroStatusFuncionario === 'inativos') {
+            $condicoesFuncionarios[] = 'f.ativo = 0';
+        }
+        if ($condicoesFuncionarios) {
+            $sqlFuncionarios .= ' WHERE ' . implode(' AND ', $condicoesFuncionarios);
+        }
+        $sqlFuncionarios .= ' ORDER BY f.nome';
+        $stmt = $db->prepare($sqlFuncionarios);
+        $stmt->execute($paramsFuncionarios);
+        $funcionarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt = $db->prepare('SELECT id, nome, email, perfil, ativo, funcionario_id FROM usuarios ORDER BY nome');
+        $stmt->execute();
+        $usuariosVinculaveis = $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
-    if ($filtroStatusFuncionario === 'ativos') {
-        $condicoesFuncionarios[] = 'ativo = 1';
-    } elseif ($filtroStatusFuncionario === 'inativos') {
-        $condicoesFuncionarios[] = 'ativo = 0';
-    }
-    if ($condicoesFuncionarios) {
-        $sqlFuncionarios .= ' WHERE ' . implode(' AND ', $condicoesFuncionarios);
-    }
-    $sqlFuncionarios .= ' ORDER BY nome';
-    $stmt = $db->prepare($sqlFuncionarios);
-    $stmt->execute($paramsFuncionarios);
-    $funcionarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    $stmt = $db->prepare('SELECT id, nome, email, ativo FROM usuarios ORDER BY nome');
-    $stmt->execute();
-    $usuariosVinculaveis = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
 $tip_enabled = false;
@@ -531,16 +689,20 @@ require_once __DIR__ . '/../../includes/header.php';
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
             <div>
                 <h2 class="h5 mb-1"><i class="bi bi-people" aria-hidden="true"></i> Usuários do sistema</h2>
-                <p class="mb-0 text-muted small">Gerencie contas e atribua um dos quatro perfis de acesso, incluindo Garçom.</p>
+                <p class="mb-0 text-muted small">Esta lista contém somente contas com acesso à plataforma.</p>
             </div>
-            <button type="button" class="btn btn-primary" id="btn-novo-usuario"><i class="bi bi-person-plus" aria-hidden="true"></i> Novo usuário</button>
+            <button type="button" class="btn btn-primary" id="btn-novo-usuario" <?= $hasFuncionarioTable && $hasUsuarioFuncionarioColumn ? '' : 'disabled' ?>><i class="bi bi-person-plus" aria-hidden="true"></i> Novo usuário</button>
         </div>
+        <?php if (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn): ?>
+            <p class="alert alert-warning m-3" role="alert">Execute `migracao_normalizacao_funcionarios.sql` para associar cada conta de acesso a um funcionário.</p>
+        <?php endif; ?>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
                 <thead>
                     <tr>
                         <th>Nome</th>
                         <th>E-mail</th>
+                        <th>Funcionário</th>
                         <th>Perfil</th>
                         <th>Status</th>
                         <th>Criado em</th>
@@ -549,12 +711,13 @@ require_once __DIR__ . '/../../includes/header.php';
                 </thead>
                 <tbody>
                     <?php if (empty($usuarios)): ?>
-                    <tr><td colspan="6" class="py-4 text-center text-muted">Nenhum usuário cadastrado.</td></tr>
+                    <tr><td colspan="7" class="py-4 text-center text-muted">Nenhum usuário cadastrado.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($usuarios as $usuario): ?>
                     <tr>
                         <td><?= htmlspecialchars($usuario['nome'], ENT_QUOTES, 'UTF-8') ?></td>
                         <td><?= htmlspecialchars($usuario['email'], ENT_QUOTES, 'UTF-8') ?></td>
+                        <td><?= htmlspecialchars($usuario['funcionario_nome'] ?? 'Sem funcionário vinculado', ENT_QUOTES, 'UTF-8') ?></td>
                         <td><?= htmlspecialchars([
                             'admin' => 'Administrador',
                             'caixa' => 'Caixa',
@@ -574,6 +737,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     data-email="<?= htmlspecialchars($usuario['email'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-perfil="<?= htmlspecialchars($usuario['perfil'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-ativo="<?= (int) $usuario['ativo'] ?>"
+                                    data-funcionario-id="<?= (int) ($usuario['funcionario_id'] ?? 0) ?>"
                                 ><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
                                 <form method="POST" class="d-inline" onsubmit="return confirm('Alterar o status deste usuário?')">
                                     <input type="hidden" name="action" value="toggle_user">
@@ -630,6 +794,20 @@ require_once __DIR__ . '/../../includes/header.php';
                             <div class="form-text">O perfil determina quais módulos e operações estarão disponíveis para a conta.</div>
                         </div>
                         <div class="mb-3">
+                            <label for="userFuncionario" class="form-label">Funcionário *</label>
+                            <select class="form-select" id="userFuncionario" name="funcionario_id" required>
+                                <option value="">Selecione o funcionário que terá acesso</option>
+                                <?php foreach ($funcionariosParaConta as $funcionarioConta): ?>
+                                <option
+                                    value="<?= (int) $funcionarioConta['id'] ?>"
+                                    data-categoria="<?= htmlspecialchars($funcionarioConta['categoria'], ENT_QUOTES, 'UTF-8') ?>"
+                                    data-linked-user="<?= (int) ($funcionarioConta['usuario_id'] ?? 0) ?>"
+                                ><?= htmlspecialchars($funcionarioConta['nome'] . ' (' . ($categoriasFuncionarios[$funcionarioConta['categoria']] ?? $funcionarioConta['categoria']) . ')', ENT_QUOTES, 'UTF-8') ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <div class="form-text">Cadastre primeiro o funcionário. Cada funcionário pode ter no máximo uma conta.</div>
+                        </div>
+                        <div class="mb-3">
                             <label for="userSenha" class="form-label">Senha</label>
                             <input type="password" class="form-control" id="userSenha" name="senha" minlength="8" autocomplete="new-password">
                             <div class="form-text">Obrigatória para novos usuários; deixe em branco para manter a senha atual.</div>
@@ -658,11 +836,8 @@ require_once __DIR__ . '/../../includes/header.php';
             <?php if ($tip_config_error !== ''): ?>
                 <p class="alert alert-danger" role="alert"><?= htmlspecialchars($tip_config_error, ENT_QUOTES, 'UTF-8') ?></p>
             <?php endif; ?>
-            <?php if (!$hasGarcomUsuarioColumn): ?>
-                <p class="alert alert-warning" role="alert">O vínculo de contas do cadastro legado está indisponível. Execute `migracao_vinculo_garcons_usuario.sql` para habilitá-lo.</p>
-            <?php endif; ?>
-            <?php if (!$hasFuncionarioCategoriaColumn): ?>
-                <p class="alert alert-warning" role="alert">Execute `migracao_categoria_funcionarios.sql` para selecionar categorias e calcular a elegibilidade dos funcionários.</p>
+            <?php if (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn): ?>
+                <p class="alert alert-warning" role="alert">Execute `migracao_normalizacao_funcionarios.sql` para habilitar o cadastro e o rateio por funcionário.</p>
             <?php endif; ?>
             <?php if (!$hasTeamRateioColumn): ?>
                 <p class="alert alert-warning" role="alert">Execute `migracao_taxa_servico_duas_fatias.sql` para habilitar os percentuais independentes e o rateio da equipe antes de ativar a nova regra.</p>
@@ -678,7 +853,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <div class="col-md-3">
                     <label for="percentual_taxa_equipe" class="form-label">Percentual da equipe (%)</label>
                     <input type="number" class="form-control" id="percentual_taxa_equipe" name="percentual_taxa_equipe" min="0" max="100" step="0.01" value="<?= htmlspecialchars((string) $tip_rate_equipe, ENT_QUOTES, 'UTF-8') ?>" required <?= $hasTeamRateioColumn ? '' : 'readonly' ?>>
-                    <div class="form-text">Rateado igualmente entre funcionários ativos vinculados das categorias Cozinha, Cumim, Garçom e Limpeza. Garçons também podem receber a fatia própria.</div>
+                    <div class="form-text">Rateado igualmente entre funcionários ativos de todas as categorias, exceto Garçom. Conta de acesso não é necessária.</div>
                 </div>
                 <div class="col-md-4">
                     <label for="tip_distribution_mode" class="form-label">Modalidade de distribuição</label>
@@ -700,7 +875,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="col-12">
                     <p class="form-text">Global: rateio igualitário entre garçons elegíveis registrados ao abrir o turno. Por Mesa: a fatia dos garçons vai ao titular elegível. Pessoal: a fatia dos garçons é distribuída proporcionalmente aos itens lançados por garçons elegíveis. A equipe é sempre rateada por turno.</p>
-                    <p class="form-text">Sem vínculo/conta ativa, funcionário não recebe rateio. Em Por Mesa ou Pessoal, se não houver garçom elegível, a fatia dos garçons continua cobrada e fica sem distribuição. Desativado, o flag exclui da base a comanda aberta por Caixa/Admin e os itens lançados por esses perfis; ativado, inclui ambos, sem tornar Caixa/Admin elegível como garçom.</p>
+                    <p class="form-text">A fatia da equipe é dividida entre funcionários ativos de qualquer categoria, exceto Garçom, mesmo sem conta na plataforma. A fatia dos garçons exige funcionário Garçom ativo com conta ativa. Em Por Mesa ou Pessoal, se não houver garçom elegível, a fatia dos garçons continua cobrada e fica sem distribuição. O controle abaixo define se comandas/itens de Caixa e Admin entram na base de cálculo; não os torna elegíveis para a fatia dos garçons.</p>
                     <p class="form-text">Percentual total cobrado do cliente: <strong id="percentual-total-taxa"><?= htmlspecialchars(number_format($tip_rate_garcons + $tip_rate_equipe, 2, ',', '.'), ENT_QUOTES, 'UTF-8') ?>%</strong>. A soma não pode exceder 100%.</p>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar regras da taxa</button>
                 </div>
@@ -738,12 +913,15 @@ require_once __DIR__ . '/../../includes/header.php';
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h5 class="card-title mb-0"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Funcionários</h5>
-                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#garcomModal" onclick="novoGarcom()"><i class="bi bi-person-plus" aria-hidden="true"></i> Novo funcionário</button>
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#garcomModal" onclick="novoGarcom()" <?= $hasFuncionarioTable ? '' : 'disabled' ?>><i class="bi bi-person-plus" aria-hidden="true"></i> Novo funcionário</button>
             </div>
-            <form method="GET" class="row g-2 align-items-end mb-3">
+        <?php if (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn): ?>
+            <p class="alert alert-warning" role="alert">Execute `migracao_normalizacao_funcionarios.sql` para habilitar o cadastro completo de funcionários e o vínculo opcional de contas.</p>
+        <?php endif; ?>
+        <form method="GET" class="row g-2 align-items-end mb-3">
                 <div class="col-sm-5 col-md-4">
                     <label for="filtro-categoria-funcionario" class="form-label">Filtrar por categoria</label>
-                    <select class="form-select" id="filtro-categoria-funcionario" name="categoria" onchange="this.form.submit()" <?= $hasFuncionarioCategoriaColumn ? '' : 'disabled' ?>>
+                    <select class="form-select" id="filtro-categoria-funcionario" name="categoria" onchange="this.form.submit()" <?= $hasFuncionarioTable ? '' : 'disabled' ?>>
                         <option value="todas" <?= $filtroCategoriaFuncionario === 'todas' ? 'selected' : '' ?>>Todas</option>
                         <?php foreach ($categoriasFuncionarios as $categoriaValor => $categoriaNome): ?>
                         <option value="<?= htmlspecialchars($categoriaValor, ENT_QUOTES, 'UTF-8') ?>" <?= $filtroCategoriaFuncionario === $categoriaValor ? 'selected' : '' ?>>
@@ -766,6 +944,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <thead>
                         <tr>
                             <th>Nome</th>
+                            <th>E-mail</th>
                             <th>Categoria</th>
                             <th>Código</th>
                             <th>Status</th>
@@ -777,12 +956,13 @@ require_once __DIR__ . '/../../includes/header.php';
                     <tbody>
                         <?php if (empty($funcionarios)): ?>
                         <tr>
-                            <td colspan="7" class="text-center text-muted">Nenhum funcionário encontrado.</td>
+                            <td colspan="8" class="text-center text-muted">Nenhum funcionário encontrado.</td>
                         </tr>
                         <?php endif; ?>
                         <?php foreach ($funcionarios as $funcionario): ?>
                         <tr>
                             <td><?= htmlspecialchars($funcionario['nome'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><?= htmlspecialchars($funcionario['email'] ?? '-', ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars($categoriasFuncionarios[$funcionario['categoria']] ?? $funcionario['categoria'], ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars($funcionario['codigo'] ?? '-', ENT_QUOTES, 'UTF-8') ?></td>
                             <td>
@@ -792,14 +972,20 @@ require_once __DIR__ . '/../../includes/header.php';
                             </td>
                             <td><?= date('d/m/Y', strtotime($funcionario['created_at'])) ?></td>
                             <td>
-                                <?php if ($hasGarcomUsuarioColumn): ?>
+                                <?php if ($hasFuncionarioTable && $hasUsuarioFuncionarioColumn): ?>
                                 <form method="POST" class="d-flex gap-1">
-                                    <input type="hidden" name="action" value="save_garcom_usuario">
+                                    <input type="hidden" name="action" value="save_funcionario_usuario">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                                    <input type="hidden" name="garcom_id" value="<?= (int) $funcionario['id'] ?>">
+                                    <input type="hidden" name="funcionario_id" value="<?= (int) $funcionario['id'] ?>">
                                     <select class="form-select form-select-sm" name="usuario_id" aria-label="Conta de usuário vinculada ao funcionário <?= htmlspecialchars($funcionario['nome'], ENT_QUOTES, 'UTF-8') ?>">
                                         <option value="0">Sem vínculo</option>
                                         <?php foreach ($usuariosVinculaveis as $usuarioVinculavel): ?>
+                                        <?php
+                                        $perfilEsperado = ['admin' => 'admin', 'caixa' => 'caixa', 'estoque' => 'estoque', 'garcom' => 'garcom'][$funcionario['categoria']] ?? '';
+                                        if ($perfilEsperado === '' || $usuarioVinculavel['perfil'] !== $perfilEsperado) continue;
+                                        if ($usuarioVinculavel['funcionario_id'] !== null
+                                            && (int) $usuarioVinculavel['funcionario_id'] !== (int) $funcionario['id']) continue;
+                                        ?>
                                         <option value="<?= (int) $usuarioVinculavel['id'] ?>" <?= (int) $funcionario['usuario_id'] === (int) $usuarioVinculavel['id'] ? 'selected' : '' ?>>
                                             <?= htmlspecialchars($usuarioVinculavel['nome'] . ' (' . $usuarioVinculavel['email'] . ')' . ((int) $usuarioVinculavel['ativo'] ? '' : ' — inativo'), ENT_QUOTES, 'UTF-8') ?>
                                         </option>
@@ -808,7 +994,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     <button type="submit" class="btn btn-sm btn-outline-primary">Vincular</button>
                                 </form>
                                     <?php else: ?>
-                                    <span class="text-muted small">Migração de vínculo pendente</span>
+                                    <span class="text-muted small">Migração pendente</span>
                                     <?php endif; ?>
                             </td>
                             <td>
@@ -825,7 +1011,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     data-bs-toggle="modal"
                                     data-bs-target="#garcomModal"
                                 ><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
-                                <form method="POST" class="d-inline" onsubmit="return confirm('<?= $funcionario['ativo'] ? 'Excluir este funcionário da lista? O histórico será preservado.' : 'Reativar este funcionário?' ?>')">
+                                <form method="POST" class="d-inline" onsubmit="return confirm('<?= $funcionario['ativo'] ? 'Inativar este funcionário? O histórico será preservado.' : 'Reativar este funcionário?' ?>')">
                                     <input type="hidden" name="action" value="toggle_garcom">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
                                     <input type="hidden" name="id" value="<?= (int) $funcionario['id'] ?>">
@@ -850,19 +1036,19 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="modal-header">
                 <div>
                     <h5 class="modal-title" id="garcomModalTitle"><i class="bi bi-person-badge" aria-hidden="true"></i> Novo funcionário</h5>
-                    <p class="mb-0 mt-1 small text-muted">Cada funcionário pertence a uma categoria operacional.</p>
+                    <p class="mb-0 mt-1 small text-muted">O cadastro do funcionário não cria uma conta de acesso.</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
             </div>
             <form method="POST" id="garcomForm">
                 <div class="modal-body">
                     <input type="hidden" name="action" value="save_garcom">
-                    <input type="hidden" name="id" id="garcom_id">
+                    <input type="hidden" name="id" id="funcionario_id">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
                     
                     <div class="mb-3">
                         <label for="garcom_nome" class="form-label">Nome *</label>
-                        <input type="text" class="form-control" id="garcom_nome" name="nome" required>
+                        <input type="text" class="form-control" id="garcom_nome" name="nome" required maxlength="100">
                     </div>
 
                     <div class="mb-3">
@@ -871,12 +1057,13 @@ require_once __DIR__ . '/../../includes/header.php';
                     </div>
                     
                     <div class="mb-3">
-                        <label for="garcom_codigo" class="form-label">Código</label>
-                        <input type="text" class="form-control" id="garcom_codigo" name="codigo">
+                        <label for="garcom_codigo" class="form-label">Código (obrigatório para garçons)</label>
+                        <input type="text" class="form-control" id="garcom_codigo" name="codigo" maxlength="10">
                     </div>
                     <div class="mb-3">
                         <label for="funcionario_categoria" class="form-label">Categoria *</label>
-                        <select class="form-select" id="funcionario_categoria" name="categoria" required <?= $hasFuncionarioCategoriaColumn ? '' : 'disabled' ?>>
+                        <select class="form-select" id="funcionario_categoria" name="categoria" required <?= $hasFuncionarioTable ? '' : 'disabled' ?>>
+                            <option value="">Selecione uma categoria</option>
                             <?php foreach ($categoriasFuncionarios as $categoriaValor => $categoriaNome): ?>
                             <option value="<?= htmlspecialchars($categoriaValor, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($categoriaNome, ENT_QUOTES, 'UTF-8') ?></option>
                             <?php endforeach; ?>
@@ -890,7 +1077,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancelar</button>
-                    <button type="submit" class="btn btn-primary" <?= $hasFuncionarioCategoriaColumn ? '' : 'disabled' ?>><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar funcionário</button>
+                    <button type="submit" class="btn btn-primary" <?= $hasFuncionarioTable ? '' : 'disabled' ?>><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar funcionário</button>
                 </div>
             </form>
         </div>
@@ -1031,20 +1218,26 @@ document.addEventListener('DOMContentLoaded', function () {
 function novoGarcom() {
     definirTituloGarcom('Novo funcionário', 'bi-person-plus');
     document.getElementById('garcomForm').reset();
-    document.getElementById('garcom_id').value = '';
+    document.getElementById('funcionario_id').value = '';
     document.getElementById('garcom_ativo').checked = true;
-    document.getElementById('funcionario_categoria').value = 'garcom';
+    document.getElementById('funcionario_categoria').value = '';
+    document.getElementById('garcom_codigo').required = false;
 }
 
 function editarGarcom(id, nome, email, codigo, categoria, ativo) {
     definirTituloGarcom('Editar funcionário', 'bi-pencil-square');
-    document.getElementById('garcom_id').value = id;
+    document.getElementById('funcionario_id').value = id;
     document.getElementById('garcom_nome').value = nome;
     document.getElementById('garcom_email').value = email || '';
     document.getElementById('garcom_codigo').value = codigo;
     document.getElementById('funcionario_categoria').value = categoria;
     document.getElementById('garcom_ativo').checked = ativo == 1;
+    document.getElementById('garcom_codigo').required = categoria === 'garcom';
 }
+
+document.getElementById('funcionario_categoria').addEventListener('change', function () {
+    document.getElementById('garcom_codigo').required = this.value === 'garcom';
+});
 
 function definirTituloGarcom(texto, icone) {
     const titulo = document.getElementById('garcomModalTitle');
