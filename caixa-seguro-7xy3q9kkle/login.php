@@ -82,8 +82,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="theme-color" content="#f5f7fb">
     <title>Entrar | GestãoInteli JNR</title>
     <link rel="stylesheet" href="css/style.css?v=<?= filemtime(__DIR__ . '/css/style.css') ?>">
+    <link rel="stylesheet" href="css/theme.css?v=3">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <script defer src="js/theme-toggle.js?v=2"></script>
 </head>
 <body class="login-body">
+    <button type="button" class="site-theme-toggle" aria-pressed="false" aria-label="Ativar modo escuro" title="Ativar modo escuro">
+        <i class="bi bi-moon-stars" aria-hidden="true"></i>
+    </button>
     <div
         id="react-app"
         data-screen="login"

@@ -13,6 +13,9 @@
         document.documentElement.classList.toggle('dark-theme', isDark);
         document.body?.classList.toggle('dark-theme', isDark);
 
+        const themeColor = document.querySelector('meta[name="theme-color"]');
+        if (themeColor) themeColor.setAttribute('content', isDark ? '#0b1120' : '#f8fafc');
+
         document.querySelectorAll('.site-theme-toggle').forEach((button) => {
             const label = isDark ? 'Ativar modo claro' : 'Ativar modo escuro';
             button.setAttribute('aria-pressed', String(isDark));

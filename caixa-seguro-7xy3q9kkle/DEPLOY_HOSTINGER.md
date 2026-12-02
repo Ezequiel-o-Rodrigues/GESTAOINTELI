@@ -124,6 +124,17 @@ na abertura do turno. A taxa cobrada do cliente é a soma dos valores calculados
 para as duas fatias, e a antiga comissão por item deixa de ser gerada em novos
 lançamentos.
 
+Para habilitar as categorias operacionais, faça backup e execute
+`migracao_categoria_funcionarios.sql` depois das migrações do motor de gorjetas,
+do vínculo com usuários e das duas fatias. Os funcionários existentes recebem
+a categoria `garcom`; revise as demais categorias e vincule contas ativas na
+Administração antes de abrir o rateio. A fatia dos garçons considera apenas a
+categoria `garcom`; a fatia da equipe inclui funcionários ativos vinculados de
+`cozinha`, `cumim`, `garcom` e `limpeza`. Os participantes e valores são
+fotografados no fechamento/encerramento do turno, sem recalcular comandas
+fechadas. O perfil que abriu a comanda também é fotografado para o filtro
+Caixa/Admin, e o estado desse filtro fica registrado no snapshot do fechamento.
+
 Pagamentos parciais e registro de meios de pagamento não fazem parte desta
 migração. A tabela `turno_caixa_atual` é um controle singleton que deverá ser
 bloqueado dentro das transações pelo código da aplicação para manter um único

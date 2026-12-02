@@ -65,10 +65,51 @@ function buscarUsuarioAuditoria(PDO $db, int $usuarioId): array
 
 function usuarioGeraTaxaServico(string $perfil, bool $caixaAdminHabilitado): bool
 {
+    $perfil = strtolower(trim($perfil));
     return $caixaAdminHabilitado || !in_array($perfil, ['caixa', 'admin'], true);
 }
 
-function obterBaseElegivelItens(PDO $db, int $comandaId, bool $caixaAdminHabilitado): array
+function obterFuncionariosElegiveisTaxa(PDO $db, ?string $categoria = null): array
+{
+    $categorias = ['cozinha', 'cumim', 'garcom', 'limpeza'];
+    if ($categoria !== null && !in_array($categoria, $categorias, true)) {
+        throw new InvalidArgumentException('Categoria de funcionário inválida.');
+    }
+
+    $sql = 'SELECT g.usuario_id, u.nome, u.perfil, g.categoria
+            FROM garcons g
+            JOIN usuarios u ON u.id = g.usuario_id
+            WHERE g.ativo = 1 AND u.ativo = 1';
+    $params = [];
+    if ($categoria !== null) {
+        $sql .= ' AND g.categoria = ?';
+        $params[] = $categoria;
+    } else {
+        $sql .= " AND g.categoria IN ('cozinha', 'cumim', 'garcom', 'limpeza')";
+    }
+    $sql .= ' ORDER BY g.usuario_id';
+
+    $stmt = $db->prepare($sql);
+    $stmt->execute($params);
+    $funcionarios = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $funcionario) {
+        $usuarioId = (int) $funcionario['usuario_id'];
+        $funcionarios[$usuarioId] = [
+            'usuario_id' => $usuarioId,
+            'nome' => (string) $funcionario['nome'],
+            'perfil' => (string) $funcionario['perfil'],
+            'categoria' => (string) $funcionario['categoria']
+        ];
+    }
+    return $funcionarios;
+}
+
+function obterBaseElegivelItens(
+    PDO $db,
+    int $comandaId,
+    bool $caixaAdminHabilitado,
+    array $garconsElegiveis
+): array
 {
     $stmt = $db->prepare(
         "SELECT usuario_lancamento_id AS usuario_id,
@@ -87,7 +128,7 @@ function obterBaseElegivelItens(PDO $db, int $comandaId, bool $caixaAdminHabilit
     );
     $stmt->execute([$comandaId, $comandaId]);
 
-    $usuarios = [];
+    $basesGarcons = [];
     $base = 0.0;
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
         if ($item['usuario_id'] === null || $item['nome'] === null || $item['perfil'] === null
@@ -97,18 +138,13 @@ function obterBaseElegivelItens(PDO $db, int $comandaId, bool $caixaAdminHabilit
 
         $usuarioId = (int) $item['usuario_id'];
         $subtotal = (float) $item['subtotal'];
-        if (!isset($usuarios[$usuarioId])) {
-            $usuarios[$usuarioId] = [
-                'usuario_id' => $usuarioId,
-                'nome' => (string) $item['nome'],
-                'base' => 0.0
-            ];
+        if (isset($garconsElegiveis[$usuarioId])) {
+            $basesGarcons[$usuarioId] = round(($basesGarcons[$usuarioId] ?? 0) + $subtotal, 2);
         }
-        $usuarios[$usuarioId]['base'] = round($usuarios[$usuarioId]['base'] + $subtotal, 2);
         $base = round($base + $subtotal, 2);
     }
 
-    return ['base' => $base, 'usuarios' => $usuarios];
+    return ['base' => $base, 'bases_garcons' => $basesGarcons];
 }
 
 function dividirValorProporcional(float $valor, array $bases): array
@@ -151,8 +187,12 @@ function dividirValorProporcional(float $valor, array $bases): array
 function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool $associarTurno = false): array
 {
     $stmt = $db->prepare(
-        'SELECT titular_usuario_id, usuario_abertura_id, garcom_usuario_id, turno_caixa_id
-         FROM comandas WHERE id = ?'
+        'SELECT c.titular_usuario_id, c.usuario_abertura_id, c.garcom_usuario_id,
+                c.turno_caixa_id,
+                COALESCE(c.usuario_abertura_perfil_snapshot, u.perfil) AS perfil_abertura
+         FROM comandas c
+         LEFT JOIN usuarios u ON u.id = c.usuario_abertura_id
+         WHERE c.id = ?'
     );
     $stmt->execute([$comandaId]);
     $comanda = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -175,7 +215,21 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
         ];
     }
 
-    $itens = obterBaseElegivelItens($db, $comandaId, $config['cash_admin_enabled']);
+    if (!usuarioGeraTaxaServico((string) ($comanda['perfil_abertura'] ?? ''), $config['cash_admin_enabled'])) {
+        return [
+            'taxa' => 0.0,
+            'taxa_garcons' => 0.0,
+            'taxa_equipe' => 0.0,
+            'base' => 0.0,
+            'distribuicoes' => [],
+            'turno_id' => null
+        ];
+    }
+
+    $garconsElegiveis = $config['waiter_rate_percent'] > 0 && $config['mode'] !== 'global'
+        ? obterFuncionariosElegiveisTaxa($db, 'garcom')
+        : [];
+    $itens = obterBaseElegivelItens($db, $comandaId, $config['cash_admin_enabled'], $garconsElegiveis);
     $base = $itens['base'];
     $totalRate = $config['waiter_rate_percent'] + $config['team_rate_percent'];
     $totalTaxaCalculada = round($base * $totalRate / 100, 2);
@@ -188,37 +242,32 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
 
     if ($config['mode'] === 'por_mesa') {
         $taxaGarconsCalculada = $taxaGarcons;
-        $taxaGarcons = 0.0;
         $titularId = $comanda['titular_usuario_id'] ?? $comanda['usuario_abertura_id'] ?? $comanda['garcom_usuario_id'];
         if ($titularId) {
-            $stmt = $db->prepare('SELECT id, nome, perfil FROM usuarios WHERE id = ?');
-            $stmt->execute([(int) $titularId]);
-            $titular = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($titular && usuarioGeraTaxaServico((string) $titular['perfil'], $config['cash_admin_enabled'])) {
-                $taxaGarcons = $taxaGarconsCalculada;
-                if ($taxaGarcons > 0) {
+            if (isset($garconsElegiveis[(int) $titularId])) {
+                $titular = $garconsElegiveis[(int) $titularId];
+                if ($taxaGarconsCalculada > 0) {
                     $distribuicoes[] = [
-                        'usuario_id' => (int) $titular['id'],
+                        'usuario_id' => (int) $titular['usuario_id'],
                         'nome' => (string) $titular['nome'],
+                        'categoria' => (string) $titular['categoria'],
                         'base' => $base,
-                        'valor' => $taxaGarcons
+                        'valor' => $taxaGarconsCalculada
                     ];
                 }
             }
         }
     } else {
         if ($config['mode'] === 'pessoal' && $taxaGarcons > 0) {
-            $bases = [];
-            foreach ($itens['usuarios'] as $usuarioId => $usuario) {
-                $bases[$usuarioId] = $usuario['base'];
-            }
+            $bases = $itens['bases_garcons'];
             $valores = dividirValorProporcional($taxaGarcons, $bases);
-            foreach ($itens['usuarios'] as $usuarioId => $usuario) {
-                if ($valores[$usuarioId] > 0) {
+            foreach ($bases as $usuarioId => $baseGarcom) {
+                if (($valores[$usuarioId] ?? 0) > 0) {
                     $distribuicoes[] = [
                         'usuario_id' => $usuarioId,
-                        'nome' => $usuario['nome'],
-                        'base' => $usuario['base'],
+                        'nome' => $garconsElegiveis[$usuarioId]['nome'],
+                        'categoria' => $garconsElegiveis[$usuarioId]['categoria'],
+                        'base' => $baseGarcom,
                         'valor' => $valores[$usuarioId]
                     ];
                 }
@@ -280,8 +329,8 @@ function gravarDistribuicoesComanda(PDO $db, int $comandaId, array $calculo, str
 
     $stmt = $db->prepare(
         'INSERT INTO gorjeta_distribuicoes_comanda
-            (comanda_id, turno_caixa_id, modalidade, usuario_id, usuario_nome_snapshot, valor_base, valor_distribuido)
-         VALUES (?, ?, ?, ?, ?, ?, ?)'
+            (comanda_id, turno_caixa_id, modalidade, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_base, valor_distribuido)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     );
     foreach ($calculo['distribuicoes'] as $distribuicao) {
         $stmt->execute([
@@ -290,6 +339,7 @@ function gravarDistribuicoesComanda(PDO $db, int $comandaId, array $calculo, str
             $modalidade,
             $distribuicao['usuario_id'],
             $distribuicao['nome'],
+            $distribuicao['categoria'],
             $distribuicao['base'],
             $distribuicao['valor']
         ]);

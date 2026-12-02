@@ -35,9 +35,15 @@ function adminColumnExists(PDO $db, string $table, string $column): bool
     return (int) $stmt->fetchColumn() > 0;
 }
 
-$hasGlobalRateioColumn = adminColumnExists($db, 'usuarios', 'participa_rateio_global');
-$hasTeamRateioColumn = adminColumnExists($db, 'usuarios', 'participa_rateio_equipe');
 $hasGarcomUsuarioColumn = adminColumnExists($db, 'garcons', 'usuario_id');
+$hasTeamRateioColumn = adminColumnExists($db, 'usuarios', 'participa_rateio_equipe');
+$hasFuncionarioCategoriaColumn = adminColumnExists($db, 'garcons', 'categoria');
+$categoriasFuncionarios = [
+    'cozinha' => 'Cozinha',
+    'cumim' => 'Cumim',
+    'garcom' => 'Garçom',
+    'limpeza' => 'Limpeza'
+];
 
 if (!isset($_SESSION['csrf_admin_user'])) {
     $_SESSION['csrf_admin_user'] = bin2hex(random_bytes(32));
@@ -57,7 +63,10 @@ $action = $_POST['action'] ?? '';
 // Handlers: salvar/atualizar usuário, alternar ativo, deletar
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
-        if (in_array($action, ['save_user', 'toggle_user', 'delete_user', 'save_tip_settings', 'save_garcom_usuario', 'toggle_mapa_mesas'], true)
+        if (in_array($action, [
+            'save_user', 'toggle_user', 'delete_user', 'save_tip_settings', 'save_garcom_usuario',
+            'save_garcom', 'toggle_garcom', 'remove_garcom', 'toggle_mapa_mesas'
+        ], true)
             && !hash_equals($_SESSION['csrf_admin_user'], (string) ($_POST['csrf_token'] ?? ''))) {
             throw new Exception('A sessão do formulário expirou. Atualize a página e tente novamente.');
         }
@@ -68,8 +77,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $email = trim((string) ($_POST['email'] ?? ''));
             $perfil = strtolower(trim((string) ($_POST['perfil'] ?? 'caixa')));
             $ativo = isset($_POST['ativo']) ? 1 : 0;
-            $participaRateioGlobal = isset($_POST['participa_rateio_global']) ? 1 : 0;
-            $participaRateioEquipe = isset($_POST['participa_rateio_equipe']) ? 1 : 0;
             $senha = (string) ($_POST['senha'] ?? '');
 
             if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -103,14 +110,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $fields[] = 'senha = ?';
                     $values[] = password_hash($senha, PASSWORD_DEFAULT);
                 }
-                if ($hasGlobalRateioColumn) {
-                    $fields[] = 'participa_rateio_global = ?';
-                    $values[] = $participaRateioGlobal;
-                }
-                if ($hasTeamRateioColumn) {
-                    $fields[] = 'participa_rateio_equipe = ?';
-                    $values[] = $participaRateioEquipe;
-                }
                 $values[] = $id;
                 $stmt = $db->prepare('UPDATE usuarios SET ' . implode(', ', $fields) . ' WHERE id = ?');
                 $stmt->execute($values);
@@ -120,16 +119,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $columns = ['nome', 'email', 'senha', 'perfil', 'ativo', 'created_at'];
                 $placeholders = ['?', '?', '?', '?', '?', 'NOW()'];
                 $values = [$nome, $email, password_hash($senha, PASSWORD_DEFAULT), $perfil, $ativo];
-                if ($hasGlobalRateioColumn) {
-                    $columns[] = 'participa_rateio_global';
-                    $placeholders[] = '?';
-                    $values[] = $participaRateioGlobal;
-                }
-                if ($hasTeamRateioColumn) {
-                    $columns[] = 'participa_rateio_equipe';
-                    $placeholders[] = '?';
-                    $values[] = $participaRateioEquipe;
-                }
                 $stmt = $db->prepare(
                     'INSERT INTO usuarios (' . implode(', ', $columns) . ')
                      VALUES (' . implode(', ', $placeholders) . ')'
@@ -195,6 +184,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($teamRate > 0 && !$hasTeamRateioColumn) {
                 throw new Exception('Execute migracao_taxa_servico_duas_fatias.sql antes de configurar a fatia da equipe.');
             }
+            $taxaAtiva = isset($_POST['tip_enabled']);
+            if ($taxaAtiva && ($waiterRate > 0 || $teamRate > 0)
+                && (!$hasFuncionarioCategoriaColumn || !$hasGarcomUsuarioColumn)) {
+                throw new Exception('Execute migracao_vinculo_garcons_usuario.sql e migracao_categoria_funcionarios.sql antes de ativar o rateio por categoria.');
+            }
             $mode = (string) ($_POST['tip_distribution_mode'] ?? '');
             if (!in_array($mode, ['global', 'por_mesa', 'pessoal'], true)) {
                 throw new Exception('Selecione uma modalidade válida para a taxa de serviço.');
@@ -202,7 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $db->beginTransaction();
             $settings = [
-                'tip_enabled' => isset($_POST['tip_enabled']) ? '1' : '0',
+                'tip_enabled' => $taxaAtiva ? '1' : '0',
                 'percentual_taxa_garcons' => (string) $waiterRate,
                 'percentual_taxa_equipe' => (string) $teamRate,
                 'tip_rate_percent' => (string) $waiterRate,
@@ -217,7 +211,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $descriptions = [
                 'tip_enabled' => 'Ativa a taxa de serviço para novas comandas',
                 'percentual_taxa_garcons' => 'Percentual da taxa de serviço destinado aos garçons',
-                'percentual_taxa_equipe' => 'Percentual da taxa de serviço destinado aos demais funcionários',
+                'percentual_taxa_equipe' => 'Percentual da taxa de serviço destinado aos funcionários das categorias elegíveis',
                 'tip_rate_percent' => 'Compatibilidade: percentual da taxa destinado aos garçons',
                 'tip_distribution_mode' => 'Modalidade de distribuição: global, por_mesa ou pessoal',
                 'tip_cash_admin_enabled' => 'Permite taxa de serviço sobre atendimentos de caixa e administração'
@@ -238,39 +232,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $garcomId = filter_var($_POST['garcom_id'] ?? null, FILTER_VALIDATE_INT);
             $usuarioId = filter_var($_POST['usuario_id'] ?? null, FILTER_VALIDATE_INT);
             if (!$garcomId || $garcomId < 1 || $usuarioId === false || $usuarioId < 0) {
-                throw new Exception('Selecione um garçom e uma conta válidos.');
+                throw new Exception('Selecione um funcionário e uma conta válidos.');
             }
             if ($usuarioId > 0) {
-                $stmt = $db->prepare("SELECT id FROM usuarios WHERE id = ? AND perfil = 'garcom' AND ativo = 1");
+                $stmt = $db->prepare('SELECT id, ativo FROM usuarios WHERE id = ?');
                 $stmt->execute([$usuarioId]);
-                if (!$stmt->fetchColumn()) {
-                    throw new Exception('A conta vinculada precisa ser um usuário Garçom ativo.');
+                $usuarioVinculado = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$usuarioVinculado) {
+                    throw new Exception('A conta vinculada não existe.');
+                }
+                if ((int) $usuarioVinculado['ativo'] !== 1) {
+                    $stmt = $db->prepare('SELECT usuario_id FROM garcons WHERE id = ?');
+                    $stmt->execute([$garcomId]);
+                    if ((int) $stmt->fetchColumn() !== (int) $usuarioId) {
+                        throw new Exception('A nova conta vinculada precisa estar ativa.');
+                    }
                 }
             }
 
             $stmt = $db->prepare('UPDATE garcons SET usuario_id = ? WHERE id = ?');
             $stmt->execute([$usuarioId > 0 ? $usuarioId : null, $garcomId]);
-            $_SESSION['sucesso'] = 'Vínculo da conta do garçom atualizado.';
+            $_SESSION['sucesso'] = 'Vínculo da conta do funcionário atualizado.';
             header('Location: ' . $adminRedirectUrl);
             exit;
         }
 
         if ($action === 'save_garcom') {
+            if (!$hasFuncionarioCategoriaColumn) {
+                throw new Exception('Execute migracao_categoria_funcionarios.sql antes de cadastrar ou editar funcionários.');
+            }
             $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
             $nome = trim($_POST['nome'] ?? '');
             $codigo = trim($_POST['codigo'] ?? '');
+            $categoria = (string) ($_POST['categoria'] ?? '');
             $ativo = isset($_POST['ativo']) ? 1 : 0;
 
-            if (empty($nome)) throw new Exception('Nome é obrigatório.');
+            if ($nome === '') throw new Exception('Nome é obrigatório.');
+            if (!array_key_exists($categoria, $categoriasFuncionarios)) {
+                throw new Exception('Selecione uma categoria válida para o funcionário.');
+            }
 
             if ($id) {
-                $stmt = $db->prepare("UPDATE garcons SET nome = ?, codigo = ?, ativo = ? WHERE id = ?");
-                $stmt->execute([$nome, $codigo, $ativo, $id]);
-                $_SESSION['sucesso'] = 'Garçom atualizado com sucesso.';
+                $stmt = $db->prepare("UPDATE garcons SET nome = ?, codigo = ?, categoria = ?, ativo = ? WHERE id = ?");
+                $stmt->execute([$nome, $codigo, $categoria, $ativo, $id]);
+                $_SESSION['sucesso'] = 'Funcionário atualizado com sucesso.';
             } else {
-                $stmt = $db->prepare("INSERT INTO garcons (nome, codigo, ativo, created_at) VALUES (?, ?, ?, NOW())");
-                $stmt->execute([$nome, $codigo, $ativo]);
-                $_SESSION['sucesso'] = 'Garçom criado com sucesso.';
+                $stmt = $db->prepare("INSERT INTO garcons (nome, codigo, categoria, ativo, created_at) VALUES (?, ?, ?, ?, NOW())");
+                $stmt->execute([$nome, $codigo, $categoria, $ativo]);
+                $_SESSION['sucesso'] = 'Funcionário criado com sucesso.';
             }
             header('Location: ' . $adminRedirectUrl); exit;
         }
@@ -279,7 +288,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id = (int)($_POST['id'] ?? 0);
             $stmt = $db->prepare('UPDATE garcons SET ativo = NOT ativo WHERE id = ?');
             $stmt->execute([$id]);
-            $_SESSION['sucesso'] = 'Status do garçom alterado.';
+            $_SESSION['sucesso'] = 'Status do funcionário alterado.';
             header('Location: ' . $adminRedirectUrl); exit;
         }
 
@@ -312,28 +321,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if ($adminPage === 'usuarios') {
-    $globalRateioSelect = $hasGlobalRateioColumn ? 'participa_rateio_global' : '0 AS participa_rateio_global';
-    $teamRateioSelect = $hasTeamRateioColumn ? 'participa_rateio_equipe' : '0 AS participa_rateio_equipe';
     $stmt = $db->prepare(
-        'SELECT id, nome, email, perfil, ativo, ' . $globalRateioSelect . ', ' . $teamRateioSelect . ', created_at
-         FROM usuarios ORDER BY id DESC'
+        'SELECT id, nome, email, perfil, ativo, created_at FROM usuarios ORDER BY id DESC'
     );
     $stmt->execute();
     $usuarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
 if ($adminPage === 'funcionarios') {
-    // Mostrar somente garçons ativos; os inativos permanecem no banco para preservar o histórico.
+    $filtroCategoriaFuncionario = (string) ($_GET['categoria'] ?? 'todas');
+    if ($filtroCategoriaFuncionario !== 'todas'
+        && !array_key_exists($filtroCategoriaFuncionario, $categoriasFuncionarios)) {
+        $filtroCategoriaFuncionario = 'todas';
+    }
     $garcomUsuarioSelect = $hasGarcomUsuarioColumn ? 'usuario_id' : 'NULL AS usuario_id';
-    $stmt = $db->prepare(
-        'SELECT id, nome, codigo, ativo, ' . $garcomUsuarioSelect . ', created_at
-         FROM garcons WHERE ativo = 1 ORDER BY nome'
-    );
+    $categoriaSelect = $hasFuncionarioCategoriaColumn ? 'categoria' : "'garcom' AS categoria";
+    $sqlFuncionarios = 'SELECT id, nome, codigo, ativo, ' . $categoriaSelect . ', '
+        . $garcomUsuarioSelect . ', created_at FROM garcons';
+    $paramsFuncionarios = [];
+    if ($hasFuncionarioCategoriaColumn && $filtroCategoriaFuncionario !== 'todas') {
+        $sqlFuncionarios .= ' WHERE categoria = ?';
+        $paramsFuncionarios[] = $filtroCategoriaFuncionario;
+    }
+    $sqlFuncionarios .= ' ORDER BY nome';
+    $stmt = $db->prepare($sqlFuncionarios);
+    $stmt->execute($paramsFuncionarios);
+    $funcionarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $stmt = $db->prepare('SELECT id, nome, email, ativo FROM usuarios ORDER BY nome');
     $stmt->execute();
-    $garcons = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    $stmt = $db->prepare("SELECT id, nome, email FROM usuarios WHERE perfil = 'garcom' AND ativo = 1 ORDER BY nome");
-    $stmt->execute();
-    $usuariosGarcom = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $usuariosVinculaveis = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
 $tip_enabled = false;
@@ -504,8 +520,6 @@ require_once __DIR__ . '/../../includes/header.php';
                         <th>Nome</th>
                         <th>E-mail</th>
                         <th>Perfil</th>
-                        <th>Rateio garçons</th>
-                        <th>Rateio equipe</th>
                         <th>Status</th>
                         <th>Criado em</th>
                         <th>Ações</th>
@@ -513,7 +527,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </thead>
                 <tbody>
                     <?php if (empty($usuarios)): ?>
-                    <tr><td colspan="8" class="py-4 text-center text-muted">Nenhum usuário cadastrado.</td></tr>
+                    <tr><td colspan="6" class="py-4 text-center text-muted">Nenhum usuário cadastrado.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($usuarios as $usuario): ?>
                     <tr>
@@ -525,8 +539,6 @@ require_once __DIR__ . '/../../includes/header.php';
                             'estoque' => 'Estoque',
                             'garcom' => 'Garçom'
                         ][strtolower(trim((string) $usuario['perfil']))] ?? 'Perfil inválido', ENT_QUOTES, 'UTF-8') ?></td>
-                        <td><?= (int) $usuario['participa_rateio_global'] === 1 ? 'Participa' : 'Não participa' ?></td>
-                        <td><?= (int) $usuario['participa_rateio_equipe'] === 1 ? 'Participa' : 'Não participa' ?></td>
                         <td><span class="badge bg-<?= $usuario['ativo'] ? 'success' : 'secondary' ?>"><?= $usuario['ativo'] ? 'Ativo' : 'Inativo' ?></span></td>
                         <td><?= !empty($usuario['created_at']) ? date('d/m/Y', strtotime($usuario['created_at'])) : '-' ?></td>
                         <td>
@@ -540,8 +552,6 @@ require_once __DIR__ . '/../../includes/header.php';
                                     data-email="<?= htmlspecialchars($usuario['email'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-perfil="<?= htmlspecialchars($usuario['perfil'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-ativo="<?= (int) $usuario['ativo'] ?>"
-                                    data-participa-rateio-global="<?= (int) $usuario['participa_rateio_global'] ?>"
-                                    data-participa-rateio-equipe="<?= (int) $usuario['participa_rateio_equipe'] ?>"
                                 ><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
                                 <form method="POST" class="d-inline" onsubmit="return confirm('Alterar o status deste usuário?')">
                                     <input type="hidden" name="action" value="toggle_user">
@@ -606,17 +616,6 @@ require_once __DIR__ . '/../../includes/header.php';
                             <input class="form-check-input" type="checkbox" id="userAtivo" name="ativo" checked>
                             <label class="form-check-label" for="userAtivo">Conta ativa</label>
                         </div>
-                        <div class="form-check mt-2">
-                            <input class="form-check-input" type="checkbox" id="userParticipaRateioGlobal" name="participa_rateio_global">
-                            <label class="form-check-label" for="userParticipaRateioGlobal">Elegível à fatia dos garçons quando o rateio for GLOBAL</label>
-                        </div>
-                        <div class="form-check mt-2">
-                            <input class="form-check-input" type="checkbox" id="userParticipaRateioEquipe" name="participa_rateio_equipe" <?= $hasTeamRateioColumn ? '' : 'disabled' ?>>
-                            <label class="form-check-label" for="userParticipaRateioEquipe">Elegível ao rateio GLOBAL da equipe/retaguarda</label>
-                            <?php if (!$hasTeamRateioColumn): ?>
-                                <div class="form-text text-danger">Execute `migracao_taxa_servico_duas_fatias.sql` para habilitar esta opção.</div>
-                            <?php endif; ?>
-                        </div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancelar</button>
@@ -638,7 +637,10 @@ require_once __DIR__ . '/../../includes/header.php';
                 <p class="alert alert-danger" role="alert"><?= htmlspecialchars($tip_config_error, ENT_QUOTES, 'UTF-8') ?></p>
             <?php endif; ?>
             <?php if (!$hasGarcomUsuarioColumn): ?>
-                <p class="alert alert-warning" role="alert">A página pode ser usada, mas o vínculo dos garçons do cadastro legado está indisponível. Execute `migracao_vinculo_garcons_usuario.sql` para habilitá-lo.</p>
+                <p class="alert alert-warning" role="alert">O vínculo de contas do cadastro legado está indisponível. Execute `migracao_vinculo_garcons_usuario.sql` para habilitá-lo.</p>
+            <?php endif; ?>
+            <?php if (!$hasFuncionarioCategoriaColumn): ?>
+                <p class="alert alert-warning" role="alert">Execute `migracao_categoria_funcionarios.sql` para selecionar categorias e calcular a elegibilidade dos funcionários.</p>
             <?php endif; ?>
             <?php if (!$hasTeamRateioColumn): ?>
                 <p class="alert alert-warning" role="alert">Execute `migracao_taxa_servico_duas_fatias.sql` para habilitar os percentuais independentes e o rateio da equipe antes de ativar a nova regra.</p>
@@ -649,12 +651,12 @@ require_once __DIR__ . '/../../includes/header.php';
                 <div class="col-md-3">
                     <label for="percentual_taxa_garcons" class="form-label">Percentual dos garçons (%)</label>
                     <input type="number" class="form-control" id="percentual_taxa_garcons" name="percentual_taxa_garcons" min="0" max="100" step="0.01" value="<?= htmlspecialchars((string) $tip_rate_garcons, ENT_QUOTES, 'UTF-8') ?>" required>
-                    <div class="form-text">Distribuído conforme a modalidade escolhida.</div>
+                    <div class="form-text">Aplica-se à base elegível. Só funcionários ativos da categoria Garçom com conta ativa vinculada recebem esta fatia.</div>
                 </div>
                 <div class="col-md-3">
                     <label for="percentual_taxa_equipe" class="form-label">Percentual da equipe (%)</label>
                     <input type="number" class="form-control" id="percentual_taxa_equipe" name="percentual_taxa_equipe" min="0" max="100" step="0.01" value="<?= htmlspecialchars((string) $tip_rate_equipe, ENT_QUOTES, 'UTF-8') ?>" required <?= $hasTeamRateioColumn ? '' : 'readonly' ?>>
-                    <div class="form-text">Rateado igualmente entre usuários elegíveis da equipe.</div>
+                    <div class="form-text">Rateado igualmente entre funcionários ativos vinculados das categorias Cozinha, Cumim, Garçom e Limpeza. Garçons também podem receber a fatia própria.</div>
                 </div>
                 <div class="col-md-4">
                     <label for="tip_distribution_mode" class="form-label">Modalidade de distribuição</label>
@@ -675,6 +677,8 @@ require_once __DIR__ . '/../../includes/header.php';
                     </div>
                 </div>
                 <div class="col-12">
+                    <p class="form-text">Global: rateio igualitário entre garçons elegíveis registrados ao abrir o turno. Por Mesa: a fatia dos garçons vai ao titular elegível. Pessoal: a fatia dos garçons é distribuída proporcionalmente aos itens lançados por garçons elegíveis. A equipe é sempre rateada por turno.</p>
+                    <p class="form-text">Sem vínculo/conta ativa, funcionário não recebe rateio. Em Por Mesa ou Pessoal, se não houver garçom elegível, a fatia dos garçons continua cobrada e fica sem distribuição. Desativado, o flag exclui da base a comanda aberta por Caixa/Admin e os itens lançados por esses perfis; ativado, inclui ambos, sem tornar Caixa/Admin elegível como garçom.</p>
                     <p class="form-text">Percentual total cobrado do cliente: <strong id="percentual-total-taxa"><?= htmlspecialchars(number_format($tip_rate_garcons + $tip_rate_equipe, 2, ',', '.'), ENT_QUOTES, 'UTF-8') ?>%</strong>. A soma não pode exceder 100%.</p>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar regras da taxa</button>
                 </div>
@@ -707,18 +711,32 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </div>
 
-    <!-- Card: Gerenciar Garçons -->
+    <!-- Card: Gerenciar funcionários -->
     <div class="card mb-4">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="card-title mb-0"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Gerenciar garçons</h5>
-                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#garcomModal" onclick="novoGarcom()"><i class="bi bi-person-plus" aria-hidden="true"></i> Novo garçom</button>
+                <h5 class="card-title mb-0"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Funcionários</h5>
+                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#garcomModal" onclick="novoGarcom()"><i class="bi bi-person-plus" aria-hidden="true"></i> Novo funcionário</button>
             </div>
+            <form method="GET" class="row g-2 align-items-end mb-3">
+                <div class="col-sm-5 col-md-4">
+                    <label for="filtro-categoria-funcionario" class="form-label">Filtrar por categoria</label>
+                    <select class="form-select" id="filtro-categoria-funcionario" name="categoria" onchange="this.form.submit()" <?= $hasFuncionarioCategoriaColumn ? '' : 'disabled' ?>>
+                        <option value="todas" <?= $filtroCategoriaFuncionario === 'todas' ? 'selected' : '' ?>>Todas</option>
+                        <?php foreach ($categoriasFuncionarios as $categoriaValor => $categoriaNome): ?>
+                        <option value="<?= htmlspecialchars($categoriaValor, ENT_QUOTES, 'UTF-8') ?>" <?= $filtroCategoriaFuncionario === $categoriaValor ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($categoriaNome, ENT_QUOTES, 'UTF-8') ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </form>
             <div class="table-responsive">
                 <table class="table table-sm">
                     <thead>
                         <tr>
                             <th>Nome</th>
+                            <th>Categoria</th>
                             <th>Código</th>
                             <th>Status</th>
                             <th>Criado em</th>
@@ -727,32 +745,33 @@ require_once __DIR__ . '/../../includes/header.php';
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($garcons)): ?>
+                        <?php if (empty($funcionarios)): ?>
                         <tr>
-                            <td colspan="6" class="text-center text-muted">Nenhum garçom ativo cadastrado.</td>
+                            <td colspan="7" class="text-center text-muted">Nenhum funcionário encontrado.</td>
                         </tr>
                         <?php endif; ?>
-                        <?php foreach($garcons as $garcom): ?>
+                        <?php foreach ($funcionarios as $funcionario): ?>
                         <tr>
-                            <td><?= htmlspecialchars($garcom['nome']) ?></td>
-                            <td><?= htmlspecialchars($garcom['codigo'] ?? '-') ?></td>
+                            <td><?= htmlspecialchars($funcionario['nome'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><?= htmlspecialchars($categoriasFuncionarios[$funcionario['categoria']] ?? $funcionario['categoria'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <td><?= htmlspecialchars($funcionario['codigo'] ?? '-', ENT_QUOTES, 'UTF-8') ?></td>
                             <td>
-                                <span class="badge bg-<?= $garcom['ativo'] ? 'success' : 'secondary' ?>">
-                                    <?= $garcom['ativo'] ? 'Ativo' : 'Inativo' ?>
+                                <span class="badge bg-<?= $funcionario['ativo'] ? 'success' : 'secondary' ?>">
+                                    <?= $funcionario['ativo'] ? 'Ativo' : 'Inativo' ?>
                                 </span>
                             </td>
-                            <td><?= date('d/m/Y', strtotime($garcom['created_at'])) ?></td>
+                            <td><?= date('d/m/Y', strtotime($funcionario['created_at'])) ?></td>
                             <td>
                                 <?php if ($hasGarcomUsuarioColumn): ?>
                                 <form method="POST" class="d-flex gap-1">
                                     <input type="hidden" name="action" value="save_garcom_usuario">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                                    <input type="hidden" name="garcom_id" value="<?= (int) $garcom['id'] ?>">
-                                    <select class="form-select form-select-sm" name="usuario_id" aria-label="Conta de usuário vinculada ao garçom <?= htmlspecialchars($garcom['nome'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <input type="hidden" name="garcom_id" value="<?= (int) $funcionario['id'] ?>">
+                                    <select class="form-select form-select-sm" name="usuario_id" aria-label="Conta de usuário vinculada ao funcionário <?= htmlspecialchars($funcionario['nome'], ENT_QUOTES, 'UTF-8') ?>">
                                         <option value="0">Sem vínculo</option>
-                                        <?php foreach ($usuariosGarcom as $usuarioGarcom): ?>
-                                        <option value="<?= (int) $usuarioGarcom['id'] ?>" <?= (int) $garcom['usuario_id'] === (int) $usuarioGarcom['id'] ? 'selected' : '' ?>>
-                                            <?= htmlspecialchars($usuarioGarcom['nome'] . ' (' . $usuarioGarcom['email'] . ')', ENT_QUOTES, 'UTF-8') ?>
+                                        <?php foreach ($usuariosVinculaveis as $usuarioVinculavel): ?>
+                                        <option value="<?= (int) $usuarioVinculavel['id'] ?>" <?= (int) $funcionario['usuario_id'] === (int) $usuarioVinculavel['id'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($usuarioVinculavel['nome'] . ' (' . $usuarioVinculavel['email'] . ')' . ((int) $usuarioVinculavel['ativo'] ? '' : ' — inativo'), ENT_QUOTES, 'UTF-8') ?>
                                         </option>
                                         <?php endforeach; ?>
                                     </select>
@@ -763,16 +782,29 @@ require_once __DIR__ . '/../../includes/header.php';
                                     <?php endif; ?>
                             </td>
                             <td>
-                                <button class="btn btn-sm btn-outline-primary" onclick="editarGarcom(<?= $garcom['id'] ?>, '<?= htmlspecialchars($garcom['nome']) ?>', '<?= htmlspecialchars($garcom['codigo'] ?? '') ?>', <?= $garcom['ativo'] ?>)" data-bs-toggle="modal" data-bs-target="#garcomModal"><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary"
+                                    data-edit-funcionario
+                                    data-id="<?= (int) $funcionario['id'] ?>"
+                                    data-nome="<?= htmlspecialchars($funcionario['nome'], ENT_QUOTES, 'UTF-8') ?>"
+                                    data-codigo="<?= htmlspecialchars($funcionario['codigo'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                    data-categoria="<?= htmlspecialchars($funcionario['categoria'], ENT_QUOTES, 'UTF-8') ?>"
+                                    data-ativo="<?= (int) $funcionario['ativo'] ?>"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#garcomModal"
+                                ><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
                                 <form method="POST" class="d-inline" onsubmit="return confirm('Alternar status?')">
                                     <input type="hidden" name="action" value="toggle_garcom">
-                                    <input type="hidden" name="id" value="<?= $garcom['id'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-outline-warning"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Alternar status</button>
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <input type="hidden" name="id" value="<?= (int) $funcionario['id'] ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-warning"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> <?= $funcionario['ativo'] ? 'Desativar' : 'Ativar' ?></button>
                                 </form>
-                                <form method="POST" class="d-inline" onsubmit="return confirm('Remover este garçom da lista? O histórico será preservado.')">
+                                <form method="POST" class="d-inline" onsubmit="return confirm('Desativar este funcionário? O histórico será preservado.')">
                                     <input type="hidden" name="action" value="remove_garcom">
-                                    <input type="hidden" name="id" value="<?= $garcom['id'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash" aria-hidden="true"></i> Remover</button>
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <input type="hidden" name="id" value="<?= (int) $funcionario['id'] ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash" aria-hidden="true"></i> Desativar</button>
                                 </form>
                             </td>
                         </tr>
@@ -783,14 +815,14 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </div>
 
-<!-- Modal Garçom -->
+<!-- Modal Funcionário -->
 <div class="modal fade" id="garcomModal" tabindex="-1" aria-labelledby="garcomModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <div>
-                    <h5 class="modal-title" id="garcomModalTitle"><i class="bi bi-person-badge" aria-hidden="true"></i> Novo Garçom</h5>
-                    <p class="mb-0 mt-1 small text-muted">Cadastre os dados usados para identificar o atendimento.</p>
+                    <h5 class="modal-title" id="garcomModalTitle"><i class="bi bi-person-badge" aria-hidden="true"></i> Novo funcionário</h5>
+                    <p class="mb-0 mt-1 small text-muted">Cada funcionário pertence a uma categoria operacional.</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
             </div>
@@ -798,6 +830,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <div class="modal-body">
                     <input type="hidden" name="action" value="save_garcom">
                     <input type="hidden" name="id" id="garcom_id">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
                     
                     <div class="mb-3">
                         <label for="garcom_nome" class="form-label">Nome *</label>
@@ -808,6 +841,14 @@ require_once __DIR__ . '/../../includes/header.php';
                         <label for="garcom_codigo" class="form-label">Código</label>
                         <input type="text" class="form-control" id="garcom_codigo" name="codigo">
                     </div>
+                    <div class="mb-3">
+                        <label for="funcionario_categoria" class="form-label">Categoria *</label>
+                        <select class="form-select" id="funcionario_categoria" name="categoria" required <?= $hasFuncionarioCategoriaColumn ? '' : 'disabled' ?>>
+                            <?php foreach ($categoriasFuncionarios as $categoriaValor => $categoriaNome): ?>
+                            <option value="<?= htmlspecialchars($categoriaValor, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($categoriaNome, ENT_QUOTES, 'UTF-8') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                     
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="garcom_ativo" name="ativo" checked>
@@ -816,7 +857,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancelar</button>
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar garçom</button>
+                    <button type="submit" class="btn btn-primary" <?= $hasFuncionarioCategoriaColumn ? '' : 'disabled' ?>><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar funcionário</button>
                 </div>
             </form>
         </div>
@@ -940,20 +981,33 @@ function setPeriodoRapido(periodo) {
 
 document.addEventListener('DOMContentLoaded', function () {
     carregarDesempenhoGarcons();
+    document.querySelectorAll('[data-edit-funcionario]').forEach((button) => {
+        button.addEventListener('click', function () {
+            editarGarcom(
+                this.dataset.id,
+                this.dataset.nome,
+                this.dataset.codigo,
+                this.dataset.categoria,
+                this.dataset.ativo
+            );
+        });
+    });
 });
 
 function novoGarcom() {
-    definirTituloGarcom('Novo garçom', 'bi-person-plus');
+    definirTituloGarcom('Novo funcionário', 'bi-person-plus');
     document.getElementById('garcomForm').reset();
     document.getElementById('garcom_id').value = '';
     document.getElementById('garcom_ativo').checked = true;
+    document.getElementById('funcionario_categoria').value = 'garcom';
 }
 
-function editarGarcom(id, nome, codigo, ativo) {
-    definirTituloGarcom('Editar garçom', 'bi-pencil-square');
+function editarGarcom(id, nome, codigo, categoria, ativo) {
+    definirTituloGarcom('Editar funcionário', 'bi-pencil-square');
     document.getElementById('garcom_id').value = id;
     document.getElementById('garcom_nome').value = nome;
     document.getElementById('garcom_codigo').value = codigo;
+    document.getElementById('funcionario_categoria').value = categoria;
     document.getElementById('garcom_ativo').checked = ativo == 1;
 }
 

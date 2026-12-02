@@ -83,14 +83,15 @@ try {
 
     $stmt = $db->prepare(
         "INSERT INTO comandas
-            (garcom_usuario_id, usuario_abertura_id, titular_usuario_id, turno_caixa_id,
+            (garcom_usuario_id, usuario_abertura_id, usuario_abertura_perfil_snapshot, titular_usuario_id, turno_caixa_id,
              mesa_id, mesa_numero, cliente_nome, status, valor_total, taxa_gorjeta, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'aberta', 0, 0, NOW(), NOW())"
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'aberta', 0, 0, NOW(), NOW())"
     );
     $garcomUsuarioId = currentUserRole() === 'garcom' ? (int) $_SESSION['usuario_id'] : null;
     $stmt->execute([
         $garcomUsuarioId,
         $usuarioAbertura['id'],
+        $usuarioAbertura['perfil'],
         $usuarioAbertura['id'],
         $turno === null ? null : (int) $turno['id'],
         $mesa_id,

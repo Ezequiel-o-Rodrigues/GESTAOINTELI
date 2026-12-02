@@ -329,7 +329,7 @@ try {
         </div>
     </div>
     <?php endif; ?>
-    <script src="<?= htmlspecialchars(PathConfig::url('js/theme-toggle.js'), ENT_QUOTES, 'UTF-8') ?>?v=1"></script>
+    <script src="<?= htmlspecialchars(PathConfig::url('js/theme-toggle.js'), ENT_QUOTES, 'UTF-8') ?>?v=2"></script>
     <script src="<?= htmlspecialchars(PathConfig::modules('garcom/garcom.js'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/garcom.js') ?>"></script>
 </body>
 </html>

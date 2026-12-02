@@ -105,8 +105,24 @@ body.waiter-app {
 }
 
 .waiter-theme-toggle {
+    position: fixed;
+    z-index: 1050;
+    right: 18px;
+    bottom: 18px;
+    display: grid;
+    width: 42px;
+    height: 42px;
+    place-items: center;
+    padding: 0;
     color: #e2e8f0;
     border-color: rgba(203, 213, 225, 0.3);
+    border-radius: 50%;
+    background: #172033;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+}
+
+.waiter-theme-toggle span {
+    display: none;
 }
 
 .waiter-theme-toggle:hover,
@@ -704,11 +720,50 @@ body.waiter-app.dark-theme .waiter-sidebar-close {
 
 @media (max-width: 420px) {
     .waiter-account { gap: 10px; font-size: 0.78rem; }
+
+    body.waiter-app.dark-theme .mapa-canvas {
+        border-color: #334155;
+        background: #0f172a;
+    }
+
+    body.waiter-app.dark-theme .mesa-btn {
+        background: #172033;
+    }
+
+    body.waiter-app.dark-theme .mesa-btn.livre {
+        color: #86efac;
+    }
+
+    body.waiter-app.dark-theme .mesa-btn.ocupada {
+        background: #3b2028;
+        color: #fecaca;
+    }
+
+    body.waiter-app.dark-theme #mesaMultiDialog .inner,
+    body.waiter-app.dark-theme #mesaNomeDialog .inner {
+        border: 1px solid #334155;
+        background: #172033;
+        color: #e2e8f0;
+    }
+
+    body.waiter-app.dark-theme #mesaNomeDialog p[style] {
+        color: #a7b3c5 !important;
+    }
+
+    body.waiter-app.dark-theme #mesaNomeInput {
+        border-color: #475569 !important;
+        background: #0f172a !important;
+        color: #e2e8f0 !important;
+    }
+
+    body.waiter-app.dark-theme #mesaNomeInput::placeholder {
+        color: #94a3b8;
+    }
     .waiter-orders-toggle { min-height: 40px; padding: 0 9px; font-size: 0; }
     .waiter-orders-toggle > span:not(.waiter-count) { display: none; }
     .waiter-orders-toggle > i { font-size: 1rem; }
     .waiter-account .waiter-help-link { min-height: 40px; padding: 0 8px; }
-    .waiter-theme-toggle { min-height: 40px; padding: 0 8px; font-size: 0.78rem; }
+    .waiter-theme-toggle { right: 12px; bottom: 12px; width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 0.78rem; }
     .waiter-dashboard-heading { flex-direction: column; }
     .waiter-dashboard-heading > .waiter-button { width: 100%; }
     .waiter-dashboard-orders { grid-template-columns: 1fr; }

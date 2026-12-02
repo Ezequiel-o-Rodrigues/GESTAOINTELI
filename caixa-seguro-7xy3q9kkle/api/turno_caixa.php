@@ -23,7 +23,7 @@ try {
         $participantesEquipe = [];
         if ($turno) {
             $stmt = $db->prepare(
-                'SELECT usuario_id, nome_snapshot, perfil_snapshot
+                'SELECT usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot
                  FROM turnos_caixa_participantes
                  WHERE turno_caixa_id = ?
                  ORDER BY nome_snapshot'
@@ -31,7 +31,7 @@ try {
             $stmt->execute([(int) $turno['id']]);
             $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $stmt = $db->prepare(
-                'SELECT usuario_id, nome_snapshot, perfil_snapshot
+                'SELECT usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot
                  FROM turnos_caixa_participantes_equipe
                  WHERE turno_caixa_id = ?
                  ORDER BY nome_snapshot'
@@ -87,27 +87,17 @@ try {
 
         $participantes = [];
         if ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0) {
-            $stmt = $db->prepare(
-                'SELECT id, nome, perfil FROM usuarios
-                 WHERE ativo = 1 AND participa_rateio_global = 1
-                 ORDER BY id'
-            );
-            $stmt->execute();
-            $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $participantes = obterFuncionariosElegiveisTaxa($db, 'garcom');
         }
         if ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0 && !$participantes) {
-            throw new DomainException('Marque ao menos um usuário ativo como participante do rateio GLOBAL na Administração.');
+            throw new DomainException('Vincule ao menos um funcionário garçom ativo a uma conta para participar do rateio GLOBAL.');
         }
 
-        $stmt = $db->prepare(
-            'SELECT id, nome, perfil FROM usuarios
-             WHERE ativo = 1 AND participa_rateio_equipe = 1
-             ORDER BY id'
-        );
-        $stmt->execute();
-        $participantesEquipe = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $participantesEquipe = $config['team_rate_percent'] > 0
+            ? obterFuncionariosElegiveisTaxa($db)
+            : [];
         if ($config['team_rate_percent'] > 0 && !$participantesEquipe) {
-            throw new DomainException('Marque ao menos um usuário ativo como participante do rateio da equipe na Administração.');
+            throw new DomainException('Vincule ao menos um funcionário ativo de qualquer categoria a uma conta para participar do rateio da equipe.');
         }
 
         $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
@@ -121,28 +111,30 @@ try {
 
         $stmt = $db->prepare(
             'INSERT INTO turnos_caixa_participantes
-                (turno_caixa_id, usuario_id, nome_snapshot, perfil_snapshot)
-             VALUES (?, ?, ?, ?)'
+                (turno_caixa_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot)
+             VALUES (?, ?, ?, ?, ?)'
         );
         foreach ($participantes as $participante) {
             $stmt->execute([
                 $turnoId,
-                (int) $participante['id'],
+                (int) $participante['usuario_id'],
                 (string) $participante['nome'],
-                (string) $participante['perfil']
+                (string) $participante['perfil'],
+                (string) $participante['categoria']
             ]);
         }
         $stmt = $db->prepare(
             'INSERT INTO turnos_caixa_participantes_equipe
-                (turno_caixa_id, usuario_id, nome_snapshot, perfil_snapshot)
-             VALUES (?, ?, ?, ?)'
+                (turno_caixa_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot)
+             VALUES (?, ?, ?, ?, ?)'
         );
         foreach ($participantesEquipe as $participante) {
             $stmt->execute([
                 $turnoId,
-                (int) $participante['id'],
+                (int) $participante['usuario_id'],
                 (string) $participante['nome'],
-                (string) $participante['perfil']
+                (string) $participante['perfil'],
+                (string) $participante['categoria']
             ]);
         }
         $stmt = $db->prepare('UPDATE turno_caixa_atual SET turno_caixa_id = ? WHERE id = 1');
@@ -187,7 +179,7 @@ try {
     $totalTaxa = round($totalTaxaGarcons + $totalTaxaEquipe, 2);
 
     $stmt = $db->prepare(
-        'SELECT usuario_id, nome_snapshot
+        'SELECT usuario_id, nome_snapshot, categoria_snapshot
          FROM turnos_caixa_participantes
          WHERE turno_caixa_id = ?
          ORDER BY usuario_id'
@@ -205,18 +197,24 @@ try {
     $valores = dividirValorProporcional($totalTaxaGarcons, $bases);
     $stmt = $db->prepare(
         'INSERT INTO gorjeta_distribuicoes_turno
-            (turno_caixa_id, usuario_id, usuario_nome_snapshot, valor_distribuido)
-         VALUES (?, ?, ?, ?)'
+            (turno_caixa_id, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_distribuido)
+         VALUES (?, ?, ?, ?, ?)'
     );
     $totalDistribuido = 0.0;
     foreach ($participantes as $participante) {
         $valor = $valores[(int) $participante['usuario_id']] ?? 0;
         $totalDistribuido = round($totalDistribuido + $valor, 2);
-        $stmt->execute([$turnoId, (int) $participante['usuario_id'], $participante['nome_snapshot'], $valor]);
+        $stmt->execute([
+            $turnoId,
+            (int) $participante['usuario_id'],
+            $participante['nome_snapshot'],
+            $participante['categoria_snapshot'],
+            $valor
+        ]);
     }
 
     $stmt = $db->prepare(
-        'SELECT usuario_id, nome_snapshot
+        'SELECT usuario_id, nome_snapshot, categoria_snapshot
          FROM turnos_caixa_participantes_equipe
          WHERE turno_caixa_id = ?
          ORDER BY usuario_id'
@@ -234,13 +232,19 @@ try {
     $valoresEquipe = dividirValorProporcional($totalTaxaEquipe, $basesEquipe);
     $stmtEquipe = $db->prepare(
         'INSERT INTO gorjeta_distribuicoes_turno_equipe
-            (turno_caixa_id, usuario_id, usuario_nome_snapshot, valor_distribuido)
-         VALUES (?, ?, ?, ?)'
+            (turno_caixa_id, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_distribuido)
+         VALUES (?, ?, ?, ?, ?)'
     );
     foreach ($participantesEquipe as $participante) {
         $valor = $valoresEquipe[(int) $participante['usuario_id']] ?? 0;
         $totalDistribuido = round($totalDistribuido + $valor, 2);
-        $stmtEquipe->execute([$turnoId, (int) $participante['usuario_id'], $participante['nome_snapshot'], $valor]);
+        $stmtEquipe->execute([
+            $turnoId,
+            (int) $participante['usuario_id'],
+            $participante['nome_snapshot'],
+            $participante['categoria_snapshot'],
+            $valor
+        ]);
     }
 
     $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);

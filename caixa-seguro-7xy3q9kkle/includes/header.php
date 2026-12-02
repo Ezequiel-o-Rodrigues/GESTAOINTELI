@@ -91,7 +91,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
             }
         </style>
     <?php endif; ?>
-    <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/theme.css'), ENT_QUOTES, 'UTF-8') ?>?v=2">
+    <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/theme.css'), ENT_QUOTES, 'UTF-8') ?>?v=3">
     <?php if (strpos($scriptName, '/modules/admin/') !== false): ?>
         <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('admin/admin.css'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/../modules/admin/admin.css') ?>">
     <?php endif; ?>
@@ -140,7 +140,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
                 data-help-active="<?= $paginaAjuda ? 'true' : 'false' ?>"
             ></nav>
 
-            <button type="button" class="site-theme-toggle" aria-pressed="false" aria-label="Ativar modo escuro" title="Ativar modo escuro">
+            <button type="button" class="site-theme-toggle<?= $paginaAjuda ? ' site-theme-toggle--above-widget' : '' ?>" aria-pressed="false" aria-label="Ativar modo escuro" title="Ativar modo escuro">
                 <i class="bi bi-moon-stars" aria-hidden="true"></i>
             </button>
 
