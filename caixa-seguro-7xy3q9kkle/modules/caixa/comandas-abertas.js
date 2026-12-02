@@ -9,6 +9,7 @@
     if (!config || !panel || !backdrop || !toggleButton || !closeButton || !searchInput || !list) return;
 
     let orders = [];
+    let isLoading = false;
 
     function setOpen(isOpen) {
         panel.classList.toggle('is-open', isOpen);
@@ -75,6 +76,8 @@
     }
 
     async function loadOrders() {
+        if (isLoading || document.visibilityState === 'hidden') return;
+        isLoading = true;
         try {
             const response = await fetch(config.openOrdersUrl);
             const data = await response.json();
@@ -90,6 +93,8 @@
             alert.setAttribute('role', 'alert');
             alert.textContent = error.message;
             list.appendChild(alert);
+        } finally {
+            isLoading = false;
         }
     }
 
@@ -99,6 +104,11 @@
     searchInput.addEventListener('input', renderOrders);
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && panel.classList.contains('is-open')) setOpen(false);
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && panel.classList.contains('is-open')) {
+            loadOrders();
+        }
     });
 
     list.addEventListener('click', async (event) => {
@@ -125,6 +135,9 @@
         load: loadOrders,
         close: () => setOpen(false)
     };
-    loadOrders();
-    window.setInterval(loadOrders, 15000);
+    window.setInterval(() => {
+        if (panel.classList.contains('is-open') && document.visibilityState === 'visible') {
+            loadOrders();
+        }
+    }, 15000);
 })();

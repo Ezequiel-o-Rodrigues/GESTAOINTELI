@@ -92,7 +92,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
         </style>
     <?php endif; ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/theme.css'), ENT_QUOTES, 'UTF-8') ?>?v=3">
-    <?php if (strpos($scriptName, '/modules/admin/') !== false): ?>
+    <?php if (strpos($scriptName, '/modules/admin/') !== false || strpos($scriptName, '/modules/rh/') !== false): ?>
         <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('admin/admin.css'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/../modules/admin/admin.css') ?>">
     <?php endif; ?>
     <?php if (($adminPage ?? '') === 'mapa-mesas'): ?>
@@ -136,6 +136,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
                 data-stock-url="<?= htmlspecialchars(PathConfig::modules('estoque/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-reports-url="<?= htmlspecialchars(PathConfig::modules('relatorios/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-admin-url="<?= htmlspecialchars(PathConfig::modules('admin/'), ENT_QUOTES, 'UTF-8') ?>"
+                data-rh-url="<?= htmlspecialchars(PathConfig::modules('rh/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-help-active="<?= $paginaAjuda ? 'true' : 'false' ?>"
             ></nav>

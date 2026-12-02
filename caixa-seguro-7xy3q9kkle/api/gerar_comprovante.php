@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/api-auth.php';
 // api/imprimir_comprovante.php
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/comprovante-itens.php';
 
 header('Content-Type: application/json');
 
@@ -38,14 +39,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 c.data_venda,
                 c.cliente_nome,
                 c.mesa_numero,
-                MAX(COALESCE(u.nome, g.nome)) as garcom_nome,
-                MAX(g.codigo) as garcom_codigo,
-                GROUP_CONCAT(CONCAT(p.nome, '|', ic.quantidade, '|', ic.preco_unitario, '|', ic.subtotal) SEPARATOR ';') as itens
+                MAX(COALESCE(u.nome, f.nome)) as garcom_nome,
+                MAX(g.codigo) as garcom_codigo
             FROM comandas c
             LEFT JOIN garcons g ON c.garcom_id = g.id
+            LEFT JOIN funcionarios f ON f.id = g.funcionario_id
             LEFT JOIN usuarios u ON c.garcom_usuario_id = u.id
-            LEFT JOIN itens_comanda ic ON c.id = ic.comanda_id AND ic.cancelado_em IS NULL
-            LEFT JOIN produtos p ON ic.produto_id = p.id
             WHERE c.id = :comanda_id
             GROUP BY c.id
         ";
@@ -59,8 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception('Comanda não encontrada');
         }
         
+        $itens = buscarItensComprovante($db, (int) $comprovante['comanda_id']);
+
         // GERAR COMPROVANTE LIMPO E SIMPLES
-        $conteudo_limpo = gerarComprovanteLimpo($comanda);
+        $conteudo_limpo = gerarComprovanteLimpo($comanda, $itens);
         
         // Marcar como impresso
         $query_update = "UPDATE comprovantes_venda SET impresso = 1 WHERE id = :id";
@@ -83,8 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // FUNÇÃO PARA GERAR COMPROVANTE LIMPO
-function gerarComprovanteLimpo($comanda) {
-    $itens = explode(';', $comanda['itens']);
+function gerarComprovanteLimpo(array $comanda, array $itens) {
     $linhas = [];
     
     // Cabeçalho SIMPLES
@@ -108,9 +108,12 @@ function gerarComprovanteLimpo($comanda) {
     $total_itens = 0;
     
     foreach ($itens as $item) {
-        if (empty($item)) continue;
-        
-        list($nome, $quantidade, $preco_unitario, $subtotal) = explode('|', $item);
+        $nome = (string) ($item['descricao'] ?? 'Produto sem nome');
+        if ($item['tipo'] === 'livre') {
+            $nome = 'Avulso: ' . $nome;
+        }
+        $quantidade = (int) $item['quantidade'];
+        $subtotal = (float) $item['subtotal'];
         $total_itens++;
         
         // Formato simples: 2x Nome do Produto

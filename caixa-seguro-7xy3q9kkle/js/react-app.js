@@ -21,6 +21,7 @@
             (role === 'admin' || role === 'estoque') && { key: 'estoque', title: 'Estoque', icon: 'bi-box-seam', href: navRoot.dataset.stockUrl },
             ['admin', 'caixa', 'estoque'].includes(role) && { key: 'relatorios', title: 'Relatórios', icon: 'bi-bar-chart-line', href: navRoot.dataset.reportsUrl },
             role === 'admin' && { key: 'admin', title: 'Admin', icon: 'bi-gear', href: navRoot.dataset.adminUrl },
+            (role === 'admin' || role === 'rh') && { key: 'rh', title: 'RH', icon: 'bi-person-vcard', href: navRoot.dataset.rhUrl },
             { key: 'ajuda', title: 'Ajuda', icon: 'bi-question-circle', href: navRoot.dataset.helpUrl, active: navRoot.dataset.helpActive === 'true' },
         ].filter(Boolean);
 
@@ -94,15 +95,18 @@
     function DashboardApp() {
         const role = root.dataset.role;
         const firstName = root.dataset.firstName || 'equipe';
-        const roleLabels = { admin: 'Administrador', caixa: 'Operador de caixa', estoque: 'Operador de estoque', garcom: 'Garçom' };
+        const roleLabels = { admin: 'Administrador', rh: 'Recursos Humanos', caixa: 'Operador de caixa', estoque: 'Operador de estoque', garcom: 'Garçom' };
         const modules = [
             { key: 'caixa', title: 'Frente de caixa', description: 'Abra comandas, registre itens e conclua vendas.', href: root.dataset.cashUrl, accent: 'orange' },
             { key: 'estoque', title: 'Controle de estoque', description: 'Acompanhe produtos, entradas e inventários.', href: root.dataset.stockUrl, accent: 'amber' },
             { key: 'relatorios', title: 'Relatórios', description: 'Consulte vendas, desempenho e indicadores.', href: root.dataset.reportsUrl, accent: 'blue' },
             { key: 'admin', title: 'Administração', description: 'Gerencie usuários, garçons e configurações.', href: root.dataset.adminUrl, accent: 'violet' },
+            { key: 'rh', title: 'Recursos Humanos', description: 'Gerencie funcionários, metas e folha de pagamentos.', href: root.dataset.rhUrl, accent: 'blue' },
             { key: 'cardapio', title: 'Cardápio público', description: 'Atualize os itens exibidos aos clientes.', href: root.dataset.menuUrl, accent: 'green' },
         ].filter((module) => module.key === 'cardapio'
             ? role === 'admin'
+            : role === 'rh'
+                ? module.key === 'rh'
             : role === 'garcom'
                 ? false
             : role === 'admin' || (role === 'caixa' && ['caixa', 'relatorios'].includes(module.key))
@@ -154,24 +158,26 @@
                         h('span', { className: 'dashboard-brand-subtitle' }, 'Atendimento e comandas')
                     )
                 ),
-                h('button', {
-                    className: 'cash-theme-toggle',
-                    type: 'button',
-                    onClick: toggleTheme,
-                    'aria-pressed': darkMode,
-                    'aria-label': darkMode ? 'Ativar modo claro' : 'Ativar modo escuro',
-                    title: darkMode ? 'Ativar modo claro' : 'Ativar modo escuro'
-                },
-                    h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
-                    h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
-                ),
-                h('a', { className: 'cash-home-link', href: root.dataset.homeUrl },
-                    h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
-                    h('span', null, 'Voltar ao início')
-                ),
-                h('a', { className: 'cash-home-link', href: root.dataset.helpUrl },
-                    h('i', { className: 'bi bi-question-circle', 'aria-hidden': 'true' }),
-                    h('span', null, 'Ajuda')
+                h('div', { className: 'cash-header-actions' },
+                    h('button', {
+                        className: 'cash-theme-toggle',
+                        type: 'button',
+                        onClick: toggleTheme,
+                        'aria-pressed': darkMode,
+                        'aria-label': darkMode ? 'Ativar modo claro' : 'Ativar modo escuro',
+                        title: darkMode ? 'Ativar modo claro' : 'Ativar modo escuro'
+                    },
+                        h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
+                        h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
+                    ),
+                    h('a', { className: 'cash-home-link', href: root.dataset.homeUrl },
+                        h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
+                        h('span', null, 'Voltar ao início')
+                    ),
+                    h('a', { className: 'cash-home-link', href: root.dataset.helpUrl },
+                        h('i', { className: 'bi bi-question-circle', 'aria-hidden': 'true' }),
+                        h('span', null, 'Ajuda')
+                    )
                 )
             )
         );

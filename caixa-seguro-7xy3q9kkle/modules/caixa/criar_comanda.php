@@ -38,15 +38,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         // Buscar ID do garçom pelo código
-        $queryGarcom = "SELECT id, nome, codigo, usuario_id FROM garcons WHERE codigo = :codigo AND ativo = 1";
+        $queryGarcom = "SELECT g.id, f.nome, g.codigo, u.id AS usuario_id
+                        FROM garcons g
+                        JOIN funcionarios f ON f.id = g.funcionario_id
+                        JOIN usuarios u ON u.funcionario_id = f.id
+                        WHERE g.codigo = :codigo
+                          AND g.ativo = 1
+                          AND f.ativo = 1
+                          AND f.categoria = 'garcom'
+                          AND u.ativo = 1
+                          AND u.perfil = 'garcom'";
         $stmtGarcom = $db->prepare($queryGarcom);
         $stmtGarcom->bindParam(':codigo', $garcomCodigo);
         $stmtGarcom->execute();
         $garcom = $stmtGarcom->fetch(PDO::FETCH_ASSOC);
         
-        if (!$garcom || !$garcom['usuario_id']) {
+        if (!$garcom) {
             http_response_code($garcom ? 409 : 404);
-            echo json_encode(['success' => false, 'message' => 'Garçom não encontrado ou inativo!']);
+            echo json_encode(['success' => false, 'message' => 'Garçom não encontrado, inativo ou sem conta de acesso ativa!']);
             exit;
         }
 

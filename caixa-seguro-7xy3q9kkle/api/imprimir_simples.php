@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/api-auth.php';
 
 header('Content-Type: application/json');
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/comprovante-itens.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $input = json_decode(file_get_contents('php://input'), true);
@@ -17,13 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Buscar dados da comanda
         $query = "SELECT c.id as comanda_id, c.valor_total, c.taxa_gorjeta, c.data_venda,
                          c.cliente_nome, c.mesa_numero,
-                         MAX(COALESCE(u.nome, g.nome)) as garcom_nome,
-                         GROUP_CONCAT(CONCAT(p.nome, '|', ic.quantidade, '|', ic.subtotal) SEPARATOR ';') as itens
+                         MAX(COALESCE(u.nome, f.nome)) as garcom_nome
                   FROM comandas c
                   LEFT JOIN garcons g ON c.garcom_id = g.id
+                  LEFT JOIN funcionarios f ON f.id = g.funcionario_id
                   LEFT JOIN usuarios u ON c.garcom_usuario_id = u.id
-                  LEFT JOIN itens_comanda ic ON c.id = ic.comanda_id AND ic.cancelado_em IS NULL
-                  LEFT JOIN produtos p ON ic.produto_id = p.id
                   WHERE c.id = (SELECT comanda_id FROM comprovantes_venda WHERE id = :id)
                   GROUP BY c.id";
         
@@ -33,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $comanda = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if (!$comanda) throw new Exception('Comanda não encontrada');
+        $itens = buscarItensComprovante($db, (int) $comanda['comanda_id']);
         
         // GERAR COMPROVANTE SIMPLES - SEM GORJETA
         $linhas = [];
@@ -55,12 +55,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $linhas[] = "-------------------";
         
         // Itens
-        $itens = explode(';', $comanda['itens']);
         foreach ($itens as $item) {
-            if (empty($item)) continue;
-            list($nome, $quantidade, $subtotal) = explode('|', $item);
-            $linhas[] = $quantidade . "x " . substr($nome, 0, 18);
-            $linhas[] = "   R$ " . number_format($subtotal, 2, ',', '.');
+            $nome = (string) ($item['descricao'] ?? 'Produto sem nome');
+            if ($item['tipo'] === 'livre') {
+                $nome = 'Avulso: ' . $nome;
+            }
+            $linhas[] = (int) $item['quantidade'] . "x " . substr($nome, 0, 18);
+            $linhas[] = "   R$ " . number_format((float) $item['subtotal'], 2, ',', '.');
         }
         
         $linhas[] = "-------------------";

@@ -43,6 +43,15 @@ body.cash-register .mini-header-inner > .dashboard-brand:focus-visible {
     text-decoration: none;
 }
 
+.cash-header-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-left: auto;
+}
+
 body.cash-register .dashboard-brand-mark {
     display: grid;
     width: 44px;
@@ -658,6 +667,101 @@ body.cash-register .btn-remover-item:hover {
     background: #b91c1c;
 }
 
+.cash-close-panel {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #fff;
+}
+
+.cash-close-copy {
+    min-width: 0;
+}
+
+.cash-close-copy h2 {
+    margin: 0 0 3px;
+    color: #0f172a;
+    font-size: 0.95rem;
+    font-weight: 750;
+}
+
+.cash-close-copy h2 .bi {
+    margin-right: 6px;
+    color: #ea580c;
+}
+
+.cash-close-copy p {
+    margin: 0;
+    color: #475569;
+    font-size: 0.82rem;
+}
+
+.cash-close-copy .cash-close-summary {
+    color: #64748b;
+    font-size: 0.75rem;
+}
+
+.cash-close-movements {
+    max-height: 72px;
+    overflow: auto;
+    margin: 4px 0 0;
+    padding-left: 18px;
+    color: #64748b;
+    font-size: 0.72rem;
+}
+
+.cash-close-movements:empty {
+    display: none;
+}
+
+.cash-close-history {
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.cash-close-history h3 {
+    margin: 0 0 4px;
+    color: #334155;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.cash-close-history p {
+    margin: 2px 0;
+    font-size: 0.72rem;
+}
+
+.cash-close-history .cash-button {
+    min-height: 32px;
+    margin-top: 5px;
+    padding: 0 10px;
+    font-size: 0.75rem;
+}
+
+.cash-close-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.cash-button--danger {
+    border-color: #b91c1c;
+    background: #b91c1c;
+    color: #fff;
+}
+
+.cash-button--danger:hover {
+    border-color: #991b1b;
+    background: #991b1b;
+}
+
 .cash-modal {
     position: fixed;
     z-index: 1050;
@@ -711,6 +815,97 @@ body.cash-register .btn-remover-item:hover {
 
 .cash-modal-total strong {
     color: #047857;
+}
+
+.cash-field-label {
+    display: block;
+    margin: 12px 0 5px;
+    color: #334155;
+    font-size: 0.85rem;
+    font-weight: 650;
+}
+
+.cash-field-input {
+    display: block;
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #0f172a;
+    font: inherit;
+}
+
+.cash-reconciliation-list,
+.cash-payment-list {
+    display: grid;
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.cash-reconciliation-preview {
+    margin: 14px 0;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.cash-reconciliation-preview p {
+    margin: 4px 0;
+    color: #334155;
+    font-size: 0.82rem;
+}
+
+.cash-reconciliation-row,
+.cash-payment-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 1fr) minmax(100px, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.cash-reconciliation-row label {
+    color: #334155;
+    font-size: 0.88rem;
+    font-weight: 650;
+}
+
+.cash-reconciliation-row small {
+    display: block;
+    margin-top: 2px;
+    color: #64748b;
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+
+.cash-payment-row {
+    grid-template-columns: minmax(125px, 1fr) minmax(100px, 1fr) auto;
+}
+
+.cash-payment-row .cash-button {
+    min-width: 42px;
+    padding: 0 10px;
+}
+
+.cash-close-difference {
+    margin: 10px 0;
+    color: #475569;
+    font-size: 0.85rem;
+    font-weight: 650;
+}
+
+.cash-close-difference.is-valid {
+    color: #047857;
+}
+
+.cash-close-difference.is-invalid {
+    color: #b91c1c;
+}
+
+.cash-modal-card--cash-close {
+    width: min(100%, 620px);
 }
 
 .cash-waiter-grid {
@@ -866,6 +1061,10 @@ body.cash-register .btn-garcom:focus-visible {
         padding: 8px 10px;
     }
 
+    .cash-header-actions {
+        gap: 6px;
+    }
+
     .mini-header-inner .dashboard-brand {
         min-width: 0;
         flex: 1 1 auto;
@@ -987,6 +1186,32 @@ body.cash-register .btn-garcom:focus-visible {
     }
 }
 
+@media (max-width: 620px) {
+    .cash-close-panel {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .cash-close-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .cash-close-actions .cash-button {
+        flex: 1 1 auto;
+    }
+
+    .cash-reconciliation-row,
+    .cash-payment-row {
+        grid-template-columns: minmax(100px, 1fr) minmax(90px, 1fr);
+    }
+
+    .cash-payment-row .cash-button {
+        grid-column: 2;
+        justify-self: end;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     body.cash-register *,
     body.cash-register *::before,
@@ -998,6 +1223,56 @@ body.cash-register .btn-garcom:focus-visible {
     }
 }
 
+@media print {
+    @page {
+        margin: 14mm;
+    }
+
+    body.cash-register.printing-cash-closure {
+        display: block !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #fff !important;
+        color: #111827 !important;
+    }
+
+    body.cash-register.printing-cash-closure > * {
+        display: none !important;
+    }
+
+    body.cash-register.printing-cash-closure > .conteudo-principal {
+        display: block !important;
+        height: auto !important;
+        overflow: visible !important;
+        padding: 0 !important;
+    }
+
+    body.cash-register.printing-cash-closure .conteudo-principal > :not(#fechamento-caixa-panel),
+    body.cash-register.printing-cash-closure .cash-close-actions,
+    body.cash-register.printing-cash-closure .cash-close-movements,
+    body.cash-register.printing-cash-closure #btn-imprimir-fechamento {
+        display: none !important;
+    }
+
+    body.cash-register.printing-cash-closure .cash-close-panel,
+    body.cash-register.printing-cash-closure .cash-close-history {
+        display: block !important;
+        max-height: none !important;
+        overflow: visible !important;
+        border: 0 !important;
+        background: #fff !important;
+        box-shadow: none !important;
+        color: #111827 !important;
+    }
+
+    body.cash-register.printing-cash-closure .cash-close-copy h2,
+    body.cash-register.printing-cash-closure .cash-close-copy p,
+    body.cash-register.printing-cash-closure .cash-close-history h3,
+    body.cash-register.printing-cash-closure .cash-close-history p {
+        color: #111827 !important;
+    }
+}
+
 body.cash-register.dark-theme {
     background: #0b1120;
     color: #e2e8f0;
@@ -1006,6 +1281,7 @@ body.cash-register.dark-theme {
 
 body.cash-register.dark-theme .comanda-horizontal,
 body.cash-register.dark-theme .filtros-container,
+body.cash-register.dark-theme .cash-close-panel,
 body.cash-register.dark-theme .produto-card,
 body.cash-register.dark-theme .produto-card[data-produto-categoria],
 body.cash-register.dark-theme .cash-modal-card,
@@ -1029,12 +1305,51 @@ body.cash-register.dark-theme .cash-shift-panel {
     color: #dbeafe;
 }
 
+body.cash-register.dark-theme .cash-close-copy h2,
+body.cash-register.dark-theme .cash-reconciliation-row label,
+body.cash-register.dark-theme .cash-field-label {
+    color: #f1f5f9;
+}
+
+body.cash-register.dark-theme .cash-close-copy p,
+body.cash-register.dark-theme .cash-close-copy .cash-close-summary,
+body.cash-register.dark-theme .cash-close-movements,
+body.cash-register.dark-theme .cash-reconciliation-row small,
+body.cash-register.dark-theme .cash-close-difference {
+    color: #94a3b8;
+}
+
+body.cash-register.dark-theme .cash-reconciliation-preview {
+    border-color: #475569;
+    background: #0f172a;
+}
+
+body.cash-register.dark-theme .cash-reconciliation-preview p {
+    color: #cbd5e1;
+}
+
+body.cash-register.dark-theme .cash-close-history {
+    border-top-color: #334155;
+}
+
+body.cash-register.dark-theme .cash-close-history h3 {
+    color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .cash-close-difference.is-valid {
+    color: #6ee7b7;
+}
+
+body.cash-register.dark-theme .cash-close-difference.is-invalid {
+    color: #fca5a5;
+}
 body.cash-register.dark-theme .search-input,
 body.cash-register.dark-theme .categoria-filtro,
 body.cash-register.dark-theme .open-orders-search input,
 body.cash-register.dark-theme .cash-modal-card input,
 body.cash-register.dark-theme .cash-modal-card select,
-body.cash-register.dark-theme .cash-modal-card textarea {
+body.cash-register.dark-theme .cash-modal-card textarea,
+body.cash-register.dark-theme .cash-field-input {
     border-color: #475569;
     background: #0f172a;
     color: #e2e8f0;

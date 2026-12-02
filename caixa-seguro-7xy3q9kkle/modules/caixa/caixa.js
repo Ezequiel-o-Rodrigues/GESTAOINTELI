@@ -14,6 +14,8 @@ if (window.CaixaSystemAlreadyLoaded) {
         this.totalAPagar = 0;
         this.produtos = [];
         this.carregando = false;
+        this.caixaSessaoAberta = false;
+        this.previewFechamentoCaixa = false;
         
         this.init();
     }
@@ -23,6 +25,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         this.configurarEventos();
         this.atualizarUIComanda();
         this.carregarStatusTurno();
+        this.carregarStatusCaixa();
 
         this.mostrarToast('Sistema de caixa carregado', 'success');
     }
@@ -55,6 +58,36 @@ if (window.CaixaSystemAlreadyLoaded) {
         if (cancelTransferButton) cancelTransferButton.addEventListener('click', () => this.fecharTransferenciaTitular());
         const confirmTransferButton = document.getElementById('confirmarTransferenciaTitular');
         if (confirmTransferButton) confirmTransferButton.addEventListener('click', () => this.confirmarTransferenciaTitular());
+        const openCashButton = document.getElementById('btn-abrir-caixa');
+        if (openCashButton) openCashButton.addEventListener('click', () => this.abrirModalCaixa('modalAbrirCaixa'));
+        const movementCashButton = document.getElementById('btn-movimento-caixa');
+        if (movementCashButton) movementCashButton.addEventListener('click', () => this.abrirModalCaixa('modalMovimentoCaixa'));
+        const closeCashButton = document.getElementById('btn-fechar-caixa');
+        if (closeCashButton) closeCashButton.addEventListener('click', () => this.abrirModalFechamentoCaixa());
+        const printCloseButton = document.getElementById('btn-imprimir-fechamento');
+        if (printCloseButton) printCloseButton.addEventListener('click', () => {
+            document.body.classList.add('printing-cash-closure');
+            window.print();
+        });
+        window.addEventListener('afterprint', () => document.body.classList.remove('printing-cash-closure'));
+        document.querySelectorAll('[data-close-cash-modal]').forEach((button) => {
+            button.addEventListener('click', () => this.fecharModalCaixa(button.dataset.closeCashModal));
+        });
+        const openCashForm = document.getElementById('formAbrirCaixa');
+        if (openCashForm) openCashForm.addEventListener('submit', (event) => this.abrirCaixa(event));
+        const movementCashForm = document.getElementById('formMovimentoCaixa');
+        if (movementCashForm) movementCashForm.addEventListener('submit', (event) => this.registrarMovimentoCaixa(event));
+        const closeCashForm = document.getElementById('formFecharCaixa');
+        if (closeCashForm) closeCashForm.addEventListener('submit', (event) => this.fecharCaixa(event));
+        const previewCloseButton = document.getElementById('btn-calcular-fechamento');
+        if (previewCloseButton) previewCloseButton.addEventListener('click', () => this.calcularFechamentoCaixa());
+        const paymentForm = document.getElementById('formPagamentoComanda');
+        if (paymentForm) paymentForm.addEventListener('submit', (event) => this.confirmarPagamentoComanda(event));
+        const addPaymentButton = document.getElementById('btnAdicionarFormaPagamento');
+        if (addPaymentButton) addPaymentButton.addEventListener('click', () => {
+            this.adicionarLinhaPagamento();
+            this.atualizarResumoPagamento();
+        });
         
         // Filtro por categoria
         document.querySelectorAll('.categoria-btn').forEach(btn => {
@@ -142,6 +175,289 @@ if (window.CaixaSystemAlreadyLoaded) {
             status.textContent = error.message || 'Não foi possível consultar o turno.';
             openButton.hidden = true;
             closeButton.hidden = true;
+        }
+    }
+
+    formatarMoeda(valor) {
+        return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(valor) || 0);
+    }
+
+    mostrarModalCaixa(id) {
+        const modal = document.getElementById(id);
+        if (!modal) return;
+        modal.style.display = 'flex';
+        modal.setAttribute('aria-hidden', 'false');
+    }
+
+    fecharModalCaixa(id) {
+        const modal = document.getElementById(id);
+        if (!modal) return;
+        modal.style.display = 'none';
+        modal.setAttribute('aria-hidden', 'true');
+    }
+
+    async requisitarCaixa(payload) {
+        const response = await fetch(this.apiUrl('fechamento_caixa.php'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...payload, csrf_token: window.appConfig.cashierCsrfToken })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) {
+            throw new Error(data.message || 'Não foi possível processar o caixa.');
+        }
+        return data;
+    }
+
+    async carregarStatusCaixa() {
+        const status = document.getElementById('fechamento-caixa-status');
+        const resumo = document.getElementById('fechamento-caixa-resumo');
+        const movements = document.getElementById('fechamento-caixa-movimentos');
+        const closeHistory = document.getElementById('fechamento-caixa-ultima-conferencia');
+        const closeHistoryLines = document.getElementById('fechamento-caixa-ultima-conferencia-linhas');
+        const closeHistoryNote = document.getElementById('fechamento-caixa-ultima-observacao');
+        const openButton = document.getElementById('btn-abrir-caixa');
+        const movementButton = document.getElementById('btn-movimento-caixa');
+        const closeButton = document.getElementById('btn-fechar-caixa');
+        if (!status || !resumo || !openButton || !movementButton || !closeButton) return;
+
+        try {
+            const response = await fetch(this.apiUrl('fechamento_caixa.php'));
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Não foi possível consultar o caixa.');
+            }
+
+            this.caixaSessaoAberta = !!data.sessao;
+            const dataSessao = data.sessao;
+            const movimentos = dataSessao ? (data.movimentos || []) : ((data.ultima_sessao && data.ultima_sessao.movimentos) || []);
+            if (closeHistory) closeHistory.hidden = !!dataSessao || !data.ultima_sessao;
+            if (movements) {
+                movements.replaceChildren();
+                movimentos.slice(0, 5).forEach((movimento) => {
+                    const item = document.createElement('li');
+                    const dataMovimento = movimento.created_at
+                        ? new Date(movimento.created_at.replace(' ', 'T')).toLocaleString('pt-BR')
+                        : '';
+                    item.textContent = `${dataMovimento} · ${movimento.tipo} · ${this.formatarMoeda(movimento.valor)} · ${movimento.motivo} · ${movimento.usuario_nome_snapshot}`;
+                    movements.appendChild(item);
+                });
+            }
+            if (dataSessao) {
+                const abertoEm = dataSessao.data_abertura
+                    ? new Date(dataSessao.data_abertura.replace(' ', 'T')).toLocaleString('pt-BR')
+                    : '';
+                status.textContent = `Caixa #${dataSessao.caixa_sessao_id} aberto por ${dataSessao.aberto_por_nome_snapshot || 'operador'}${abertoEm ? ` desde ${abertoEm}` : ''}.`;
+                resumo.textContent = `Fundo inicial: ${this.formatarMoeda(dataSessao.fundo_inicial)}. Valores esperados ficam disponíveis após iniciar a conferência.`;
+                openButton.hidden = true;
+                movementButton.hidden = false;
+                closeButton.hidden = false;
+                return;
+            }
+
+            const ultimaSessao = data.ultima_sessao;
+            if (ultimaSessao && closeHistoryLines) {
+                closeHistoryLines.replaceChildren();
+                const labels = { dinheiro: 'Dinheiro', pix: 'PIX', credito: 'Crédito', debito: 'Débito', outros: 'Outros' };
+                (ultimaSessao.conferencia || []).forEach((linha) => {
+                    const row = document.createElement('p');
+                    row.textContent = `${labels[linha.forma_pagamento]} — esperado: ${this.formatarMoeda(linha.valor_esperado)} | conferido: ${this.formatarMoeda(linha.valor_conferido)} | diferença: ${this.formatarMoeda(linha.diferenca)}`;
+                    closeHistoryLines.appendChild(row);
+                });
+                if (closeHistoryNote) {
+                    closeHistoryNote.textContent = ultimaSessao.observacao_fechamento
+                        ? `Justificativa: ${ultimaSessao.observacao_fechamento}`
+                        : 'Fechamento sem divergências registradas.';
+                }
+            }
+            status.textContent = ultimaSessao
+                ? `Caixa fechado por ${ultimaSessao.fechado_por_nome_snapshot || 'operador'} em ${new Date(ultimaSessao.data_fechamento.replace(' ', 'T')).toLocaleString('pt-BR')}.`
+                : 'Nenhum caixa aberto neste estabelecimento.';
+            resumo.textContent = ultimaSessao ? `Último caixa: #${ultimaSessao.id}.` : 'Abra o caixa informando o fundo de troco para receber pagamentos.';
+            openButton.hidden = false;
+            movementButton.hidden = true;
+            closeButton.hidden = true;
+        } catch (error) {
+            this.caixaSessaoAberta = false;
+            status.textContent = error.message || 'Não foi possível consultar o caixa.';
+            resumo.textContent = '';
+            openButton.hidden = true;
+            movementButton.hidden = true;
+            closeButton.hidden = true;
+        }
+    }
+
+    abrirModalCaixa(id) {
+        if (id !== 'modalAbrirCaixa' && !this.caixaSessaoAberta) {
+            this.mostrarToast('Abra o caixa antes de registrar movimentações.', 'warning');
+            return;
+        }
+        this.mostrarModalCaixa(id);
+    }
+
+    async abrirCaixa(event) {
+        event.preventDefault();
+        const fundo = document.getElementById('fundoInicialCaixa');
+        const submitButton = event.currentTarget.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
+        try {
+            await this.requisitarCaixa({ action: 'open', fundo_inicial: fundo.value });
+            this.fecharModalCaixa('modalAbrirCaixa');
+            this.mostrarToast('Caixa aberto.', 'success');
+            await this.carregarStatusCaixa();
+        } catch (error) {
+            this.mostrarToast(error.message || 'Não foi possível abrir o caixa.', 'error');
+        } finally {
+            if (submitButton) submitButton.disabled = false;
+        }
+    }
+
+    async registrarMovimentoCaixa(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const tipo = document.getElementById('tipoMovimentoCaixa');
+        const valor = document.getElementById('valorMovimentoCaixa');
+        const motivo = document.getElementById('motivoMovimentoCaixa');
+        const submitButton = event.currentTarget.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
+        try {
+            await this.requisitarCaixa({
+                action: 'movement',
+                tipo: tipo.value,
+                valor: valor.value,
+                motivo: motivo.value
+            });
+            form.reset();
+            this.fecharModalCaixa('modalMovimentoCaixa');
+            this.mostrarToast('Movimentação registrada.', 'success');
+            await this.carregarStatusCaixa();
+        } catch (error) {
+            this.mostrarToast(error.message || 'Não foi possível registrar a movimentação.', 'error');
+        } finally {
+            if (submitButton) submitButton.disabled = false;
+        }
+    }
+
+    async abrirModalFechamentoCaixa() {
+        if (!this.caixaSessaoAberta) {
+            this.mostrarToast('Não há caixa aberto para conferir.', 'warning');
+            return;
+        }
+        const container = document.getElementById('fechamento-formas');
+        const preview = document.getElementById('fechamento-caixa-preview');
+        const message = document.getElementById('fechamento-caixa-diferenca');
+        const note = document.getElementById('observacaoFechamentoCaixa');
+        const confirmButton = document.getElementById('btn-confirmar-fechamento');
+        const calculateButton = document.getElementById('btn-calcular-fechamento');
+        if (!container || !preview || !message || !note || !confirmButton || !calculateButton) return;
+
+        const labels = { dinheiro: 'Dinheiro contado', pix: 'PIX conferido', credito: 'Crédito conferido', debito: 'Débito conferido', outros: 'Outros meios' };
+        container.replaceChildren();
+        ['dinheiro', 'pix', 'credito', 'debito', 'outros'].forEach((forma) => {
+            const row = document.createElement('div');
+            row.className = 'cash-reconciliation-row';
+            const label = document.createElement('label');
+            label.htmlFor = `conferido-${forma}`;
+            label.textContent = labels[forma];
+            const input = document.createElement('input');
+            input.className = 'cash-field-input';
+            input.id = `conferido-${forma}`;
+            input.dataset.formaPagamento = forma;
+            input.type = 'number';
+            input.min = '0';
+            input.max = '99999999.99';
+            input.step = '0.01';
+            input.value = '';
+            input.required = true;
+            input.addEventListener('input', () => this.invalidarPreviewFechamento());
+            row.append(label, input);
+            container.appendChild(row);
+        });
+        preview.replaceChildren();
+        preview.hidden = true;
+        message.textContent = '';
+        note.value = '';
+        confirmButton.hidden = true;
+        calculateButton.hidden = false;
+        this.previewFechamentoCaixa = false;
+        this.mostrarModalCaixa('modalFecharCaixa');
+    }
+
+    invalidarPreviewFechamento() {
+        const preview = document.getElementById('fechamento-caixa-preview');
+        const confirmButton = document.getElementById('btn-confirmar-fechamento');
+        const calculateButton = document.getElementById('btn-calcular-fechamento');
+        const message = document.getElementById('fechamento-caixa-diferenca');
+        this.previewFechamentoCaixa = false;
+        if (preview) preview.hidden = true;
+        if (confirmButton) confirmButton.hidden = true;
+        if (calculateButton) calculateButton.hidden = false;
+        if (message) message.textContent = '';
+    }
+
+    coletarContagensCaixa() {
+        const inputs = Array.from(document.querySelectorAll('#fechamento-formas [data-forma-pagamento]'));
+        const conferidos = {};
+        for (const input of inputs) {
+            if (input.value === '' || !Number.isFinite(Number(input.value)) || Number(input.value) < 0) {
+                throw new Error('Informe um valor válido em todas as formas de pagamento.');
+            }
+            conferidos[input.dataset.formaPagamento] = Number(input.value);
+        }
+        return conferidos;
+    }
+
+    async calcularFechamentoCaixa() {
+        const message = document.getElementById('fechamento-caixa-diferenca');
+        const preview = document.getElementById('fechamento-caixa-preview');
+        const confirmButton = document.getElementById('btn-confirmar-fechamento');
+        const calculateButton = document.getElementById('btn-calcular-fechamento');
+        try {
+            const data = await this.requisitarCaixa({
+                action: 'preview',
+                conferidos: this.coletarContagensCaixa()
+            });
+            const labels = { dinheiro: 'Dinheiro', pix: 'PIX', credito: 'Crédito', debito: 'Débito', outros: 'Outros' };
+            preview.replaceChildren();
+            data.conferencia.forEach((item) => {
+                const row = document.createElement('p');
+                row.textContent = `${labels[item.forma_pagamento]} — esperado: ${this.formatarMoeda(item.valor_esperado)} | conferido: ${this.formatarMoeda(item.valor_conferido)} | diferença: ${this.formatarMoeda(item.diferenca)}`;
+                preview.appendChild(row);
+            });
+            preview.hidden = false;
+            message.textContent = data.tem_diferenca
+                ? 'Há diferença. Registre a justificativa antes de confirmar.'
+                : 'Conferência sem divergências.';
+            this.previewFechamentoCaixa = true;
+            confirmButton.hidden = false;
+            calculateButton.hidden = true;
+        } catch (error) {
+            this.mostrarToast(error.message || 'Não foi possível calcular a conferência.', 'error');
+        }
+    }
+
+    async fecharCaixa(event) {
+        event.preventDefault();
+        if (!this.previewFechamentoCaixa) {
+            this.mostrarToast('Calcule a diferença antes de confirmar o fechamento.', 'warning');
+            return;
+        }
+        const submitButton = event.submitter || event.currentTarget.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
+        try {
+            const data = await this.requisitarCaixa({
+                action: 'close',
+                conferidos: this.coletarContagensCaixa(),
+                observacao: document.getElementById('observacaoFechamentoCaixa').value
+            });
+            this.fecharModalCaixa('modalFecharCaixa');
+            this.mostrarToast(data.message || 'Caixa fechado.', 'success');
+            this.previewFechamentoCaixa = false;
+            await this.carregarStatusCaixa();
+        } catch (error) {
+            this.mostrarToast(error.message || 'Não foi possível fechar o caixa.', 'error');
+        } finally {
+            if (submitButton) submitButton.disabled = false;
         }
     }
 
@@ -701,70 +1017,174 @@ if (window.CaixaSystemAlreadyLoaded) {
             this.mostrarToast('Operação em andamento, aguarde...', 'info');
             return;
         }
-        
-        // Primeiro validar estoque
-        console.log('Validando estoque...');
-        const estoqueOk = await this.validarEstoqueFinalizacao();
-        if (!estoqueOk) {
-            this.mostrarToast('Estoque insuficiente para finalizar venda', 'error');
+        if (!this.caixaSessaoAberta) {
+            this.mostrarToast('Abra o caixa antes de receber pagamentos e finalizar comandas.', 'warning');
             return;
         }
-        
-        
+
+        this.carregando = true;
         try {
-            this.carregando = true;
-            
-            console.log('Enviando requisição para finalizar comanda:', this.comandaAtual.id);
-            
-            // Usar endpoint PHP do projeto
+            const estoqueOk = await this.validarEstoqueFinalizacao();
+            if (!estoqueOk) {
+                this.mostrarToast('Estoque insuficiente para finalizar venda', 'error');
+                return;
+            }
+
+            this.abrirModalPagamento();
+        } catch (error) {
+            console.error('Erro ao preparar finalização da comanda:', error);
+            this.mostrarToast('Não foi possível preparar o pagamento: ' + error.message, 'error');
+        } finally {
+            this.carregando = false;
+        }
+    }
+
+    abrirModalPagamento() {
+        const container = document.getElementById('pagamento-comanda-linhas');
+        const totalElement = document.getElementById('totalPagamentoComanda');
+        const message = document.getElementById('pagamento-comanda-soma');
+        if (!container || !totalElement || !message) {
+            this.mostrarToast('A tela de pagamento não está disponível. Atualize a página.', 'error');
+            return;
+        }
+        container.replaceChildren();
+        totalElement.textContent = `Total da comanda: ${this.formatarMoeda(this.totalAPagar)}`;
+        message.textContent = '';
+        this.adicionarLinhaPagamento(Number(this.totalAPagar).toFixed(2));
+        this.atualizarResumoPagamento();
+        this.mostrarModalCaixa('modalPagamentoComanda');
+    }
+
+    adicionarLinhaPagamento(valorInicial = '0.00') {
+        const container = document.getElementById('pagamento-comanda-linhas');
+        if (!container) return;
+        if (container.querySelectorAll('.cash-payment-row').length >= 5) {
+            this.mostrarToast('Uma comanda pode ter até cinco formas de pagamento.', 'warning');
+            return;
+        }
+        const row = document.createElement('div');
+        row.className = 'cash-payment-row';
+        const select = document.createElement('select');
+        select.className = 'cash-field-input';
+        select.dataset.paymentMethod = 'true';
+        const methods = [
+            ['dinheiro', 'Dinheiro'],
+            ['pix', 'PIX'],
+            ['credito', 'Cartão de crédito'],
+            ['debito', 'Cartão de débito'],
+            ['outros', 'Outros']
+        ];
+        methods.forEach(([value, label]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            select.appendChild(option);
+        });
+        const amount = document.createElement('input');
+        amount.className = 'cash-field-input';
+        amount.type = 'number';
+        amount.min = '0.01';
+        amount.max = '99999999.99';
+        amount.step = '0.01';
+        amount.value = valorInicial;
+        amount.required = true;
+        amount.dataset.paymentValue = 'true';
+        amount.addEventListener('input', () => this.atualizarResumoPagamento());
+        const remove = document.createElement('button');
+        remove.className = 'cash-button cash-button--secondary';
+        remove.type = 'button';
+        remove.textContent = 'Remover';
+        remove.setAttribute('aria-label', 'Remover forma de pagamento');
+        remove.addEventListener('click', () => {
+            row.remove();
+            this.atualizarResumoPagamento();
+        });
+        row.append(select, amount, remove);
+        container.appendChild(row);
+    }
+
+    atualizarResumoPagamento() {
+        const message = document.getElementById('pagamento-comanda-soma');
+        const form = document.getElementById('pagamento-comanda-linhas');
+        if (!message || !form) return;
+        const inputs = Array.from(form.querySelectorAll('[data-payment-value]'));
+        const somaCentavos = inputs.reduce((total, input) => {
+            const valor = Number(input.value);
+            return total + (Number.isFinite(valor) ? Math.round(valor * 100) : 0);
+        }, 0);
+        const totalCentavos = Math.round(Number(this.totalAPagar) * 100);
+        message.textContent = `Soma informada: ${this.formatarMoeda(somaCentavos / 100)} de ${this.formatarMoeda(totalCentavos / 100)}.`;
+        message.classList.toggle('is-valid', somaCentavos === totalCentavos);
+        message.classList.toggle('is-invalid', somaCentavos !== totalCentavos);
+    }
+
+    async confirmarPagamentoComanda(event) {
+        event.preventDefault();
+        const rows = Array.from(document.querySelectorAll('#pagamento-comanda-linhas .cash-payment-row'));
+        const pagamentos = [];
+        for (const row of rows) {
+            const forma = row.querySelector('[data-payment-method]').value;
+            const valorInput = row.querySelector('[data-payment-value]');
+            const valor = Number(valorInput.value);
+            if (!Number.isFinite(valor) || valor <= 0) {
+                this.mostrarToast('Informe um valor maior que zero em cada forma ou remova a linha.', 'warning');
+                return;
+            }
+            pagamentos.push({ forma_pagamento: forma, valor: valorInput.value });
+        }
+        const somaCentavos = pagamentos.reduce((soma, pagamento) => soma + Math.round(Number(pagamento.valor) * 100), 0);
+        if (somaCentavos !== Math.round(Number(this.totalAPagar) * 100)) {
+            this.mostrarToast('A soma dos pagamentos deve ser igual ao total da comanda.', 'warning');
+            return;
+        }
+        const submitButton = event.submitter || event.currentTarget.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
+        try {
+            await this.enviarFinalizacao(pagamentos);
+        } finally {
+            if (submitButton) submitButton.disabled = false;
+        }
+    }
+
+    async enviarFinalizacao(pagamentos) {
+        if (this.carregando || !this.comandaAtual) return;
+        this.carregando = true;
+        try {
             const response = await fetch(this.apiUrl('finalizar_comanda.php'), {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    comanda_id: this.comandaAtual.id
+                    comanda_id: this.comandaAtual.id,
+                    pagamentos,
+                    csrf_token: window.appConfig.cashierCsrfToken
                 })
             });
-            
             const data = await response.json();
-            
-            console.log('Resposta finalizar_comanda:', data);
-            
-            if (data.success) {
-                const totalAPagar = Number(data.total_a_pagar ?? data.valor_total);
-                this.mostrarToast('Comanda finalizada com sucesso! Total: R$ ' + totalAPagar.toFixed(2), 'success');
-                
-                // Mostrar modal de comprovante
-                const modal = document.getElementById('modalComprovante');
-                const totalElement = document.getElementById('totalVenda');
-                
-                if (modal) {
-                    // Atualizar valor total no modal
-                    if (totalElement) {
-                        totalElement.innerHTML = `Total: <strong>R$ ${totalAPagar.toFixed(2).replace('.', ',')}</strong>`;
-                    }
-                    
-                    // Armazenar comprovante_id para os botões
-                    modal.dataset.comprovanteId = data.comprovante_id;
-                    
-                    // Mostrar modal
-                    modal.style.display = 'flex';
-                    modal.setAttribute('aria-hidden', 'false');
-                }
-                
-                // Limpar comanda
-                this.limparComanda();
-                if (window.comandasAbertasUI) {
-                    window.comandasAbertasUI.load();
-                }
-            } else {
-                this.mostrarToast(data.message || 'Erro ao finalizar comanda', 'error');
-                console.error('Erro na resposta:', data.message);
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Não foi possível finalizar a comanda.');
             }
+
+            const totalAPagar = Number(data.total_a_pagar ?? data.valor_total);
+            this.mostrarToast(`Comanda finalizada com sucesso! Total: ${this.formatarMoeda(totalAPagar)}`, 'success');
+            this.fecharModalCaixa('modalPagamentoComanda');
+
+            const receiptModal = document.getElementById('modalComprovante');
+            const totalElement = document.getElementById('totalVenda');
+            if (receiptModal) {
+                if (totalElement) {
+                    totalElement.innerHTML = `Total: <strong>${this.formatarMoeda(totalAPagar)}</strong>`;
+                }
+                receiptModal.dataset.comprovanteId = data.comprovante_id;
+                receiptModal.style.display = 'flex';
+                receiptModal.setAttribute('aria-hidden', 'false');
+            }
+
+            this.limparComanda();
+            await this.carregarStatusCaixa();
+            if (window.comandasAbertasUI) window.comandasAbertasUI.load();
         } catch (error) {
             console.error('Erro ao finalizar comanda:', error);
-            this.mostrarToast('Erro ao finalizar comanda: ' + error.message, 'error');
+            this.mostrarToast(error.message || 'Erro ao finalizar comanda.', 'error');
         } finally {
             this.carregando = false;
         }

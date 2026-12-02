@@ -126,19 +126,74 @@ lançamentos.
 
 Para habilitar as categorias operacionais, faça backup e execute
 `migracao_categoria_funcionarios.sql` depois das migrações do motor de gorjetas,
-do vínculo com usuários e das duas fatias. Os funcionários existentes recebem
-a categoria `garcom`; revise as demais categorias e vincule contas ativas na
-Administração antes de abrir o rateio. A fatia dos garçons considera apenas a
-categoria `garcom`; a fatia da equipe inclui funcionários ativos vinculados de
-`cozinha`, `cumim`, `garcom` e `limpeza`. Os participantes e valores são
-fotografados no fechamento/encerramento do turno, sem recalcular comandas
-fechadas. O perfil que abriu a comanda também é fotografado para o filtro
-Caixa/Admin, e o estado desse filtro fica registrado no snapshot do fechamento.
+do vínculo com usuários e das duas fatias. Em seguida, execute
+`migracao_normalizacao_funcionarios.sql`. Ela cria o cadastro central
+`funcionarios`, migra para ele os garçons existentes e cria um cadastro de
+funcionário para cada conta existente sem associação. A migração preserva os
+registros legados usados pelas comandas, mas remove de `garcons` os campos
+duplicados de e-mail, categoria e vínculo com usuário; a associação passa a
+existir somente em `usuarios.funcionario_id`. Não execute novamente as
+migrações legadas de e-mail, vínculo ou categoria depois da normalização.
+
+O cadastro de funcionários inclui todas as categorias e não exige conta. A
+tabela `usuarios` continua contendo somente contas de acesso: cada conta deve
+ser associada a um funcionário da mesma categoria de acesso (Admin, Caixa,
+Estoque ou Garçom). Um funcionário pode não ter conta. Para garçons, informe
+também o código usado para abrir comandas e associe uma conta ativa com perfil
+Garçom antes de liberar o acesso.
+
+A fatia específica dos garçons considera somente funcionários Garçom ativos
+com conta ativa. A fatia da equipe inclui igualmente todos os funcionários
+ativos de qualquer categoria, exceto Garçom, mesmo sem conta. Assim, um garçom
+não recebe a fatia geral da equipe além da fatia própria. A migração cria
+snapshots e tabelas de distribuição por funcionário, preserva os registros
+financeiros anteriores e não recalcula comandas fechadas. O perfil que abriu a
+comanda também é fotografado para o filtro Caixa/Admin, e o estado desse filtro
+fica registrado no snapshot do fechamento.
 
 Pagamentos parciais e registro de meios de pagamento não fazem parte desta
 migração. A tabela `turno_caixa_atual` é um controle singleton que deverá ser
 bloqueado dentro das transações pelo código da aplicação para manter um único
 turno aberto por restaurante.
+
+Para habilitar o submódulo administrativo de metas e pagamentos, execute
+`migracao_metas_pagamentos_funcionarios.sql` no banco do sistema de caixa
+depois de `migracao_normalizacao_funcionarios.sql`. O módulo registra metas
+gerais ou por funcionário, incluindo uma meta individual aplicada de uma vez a
+todos os garçons ativos. O ranking dessa meta é calculado pelas vendas fechadas
+atribuídas a cada garçom, sem incluir taxa de serviço; uma bonificação opcional
+fica marcada como atingida quando o funcionário alcança o valor-alvo e entra
+na folha mensal do RH. O relatório de remuneração pode ser exportado em CSV.
+Comissões e gorjetas são
+consultadas dos valores já registrados, sem recalcular percentuais. Se a tabela
+de metas já existir, execute essa migração novamente para adicionar o escopo e
+a bonificação e o salário base obrigatório dos funcionários, preservando os
+dados existentes. Funcionários cadastrados antes da migração recebem salário
+base de R$ 0,00; informe o valor correto em cada cadastro. O relatório de
+comissões soma o salário base mensal, as comissões/gorjetas e as bonificações
+de metas ativas atingidas que terminam no período selecionado.
+
+Para separar as rotinas de pessoas das configurações do software, execute
+`migracao_modulo_rh.sql` depois de `migracao_normalizacao_funcionarios.sql`,
+`migracao_modulo_garcom.sql` e
+`migracao_metas_pagamentos_funcionarios.sql`. A migração libera o perfil
+`rh`, adiciona a categoria Recursos Humanos ao cadastro de funcionários e cria
+as tabelas para folhas mensais e seus descontos. Cadastre funcionários da
+equipe de RH na categoria Recursos Humanos; o vínculo da conta com esse
+funcionário é opcional. O perfil RH acessa somente o módulo RH e a Ajuda. O RH
+reúne cadastro de funcionários, metas, taxa de serviço e folha mensal.
+
+A folha é atualizada quando aberta ou atualizada pelo RH enquanto estiver em
+aberto. Selecione um mês-calendário e todos os funcionários ou um funcionário
+para um acerto individual. O salário base é considerado integral no mês; o
+demonstrativo discrimina comissão por item, cada tipo de gorjeta, bonificações
+de metas ativas atingidas e descontos informados manualmente pelo RH. O sistema
+não calcula INSS nem outras alíquotas legais. A confirmação de pagamento pode
+ser individual ou para todos os funcionários e arquiva os valores, que deixam
+de ser recalculados. Descontos podem ser removidos enquanto a folha estiver
+aberta. As folhas arquivadas e os descontos ficam preservados no banco.
+Registros de pagamentos manuais feitos antes do módulo RH continuam na tabela
+legada `pagamentos_funcionarios` e não são convertidos automaticamente em folhas.
 
 ## Migrações do cardápio integrado
 

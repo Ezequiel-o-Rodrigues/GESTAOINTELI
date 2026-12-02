@@ -146,14 +146,37 @@ try {
                 <div class="filtro-group">
                     <label>Tipo de Relatório:</label>
                     <select id="tipo-relatorio" class="form-select">
-                        <option value="vendas">Vendas por Período</option>
-                        <option value="produtos">Produtos Mais Vendidos</option>
-                        <option value="analise_estoque">Análise de Estoque e Perdas</option>
+                        <optgroup label="Financeiro e caixa">
+                            <option value="vendas_periodo">Vendas por Período</option>
+                            <option value="fechamento_turnos">Fechamento de Caixa por Turno</option>
+                            <option value="itens_avulsos">Auditoria de Itens Livres / Avulsos</option>
+                            <option value="metas_vendas">Atingimento de Metas</option>
+                        </optgroup>
+                        <optgroup label="Cardápio e operação">
+                            <option value="engenharia_cardapio">Matriz de Rentabilidade</option>
+                            <option value="giro_mesas_horarios">Ticket Médio e Horários de Pico</option>
+                        </optgroup>
+                        <optgroup label="Estoque e perdas">
+                            <option value="quebra_estoque">Divergências e Perdas de Estoque</option>
+                            <option value="auditoria_operacional">Auditoria Operacional</option>
+                        </optgroup>
+                        <optgroup label="Equipe e gorjetas">
+                            <option value="repasse_gorjetas">Distribuição de Gorjetas</option>
+                            <option value="desempenho_garcons">Desempenho de Garçons</option>
+                        </optgroup>
                     </select>
                 </div>
                 <div class="filtro-group">
-                    <button class="btn btn-primary" onclick="gerarRelatorio()">Gerar Relatório</button>
-                    <button class="btn" onclick="exportarRelatorio()">Exportar</button>
+                    <button class="btn btn-primary" type="button" onclick="gerarRelatorio()">Gerar Relatório</button>
+                    <div class="export-menu">
+                        <button class="btn btn-export" id="btn-exportar-relatorio" type="button" onclick="alternarMenuExportacao(event)" disabled aria-haspopup="true" aria-expanded="false">
+                            Exportar
+                        </button>
+                        <div class="export-dropdown" id="menu-exportar-relatorio" hidden>
+                            <button type="button" onclick="exportarRelatorio('csv')">Exportar CSV / Excel</button>
+                            <button type="button" onclick="exportarRelatorio('pdf')">Imprimir / Salvar PDF</button>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -293,6 +316,153 @@ try {
 
 .sem-perda {
     background: #f0fff4 !important;
+}
+
+.export-menu {
+    position: relative;
+}
+
+.btn-export {
+    color: #e5e7eb;
+    background: #1f2937;
+    border: 1px solid #6b7280;
+    min-width: 130px;
+}
+
+.btn-export:hover:not(:disabled) {
+    color: #fff;
+    background: #374151;
+    border-color: #9ca3af;
+}
+
+.btn-export:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.export-dropdown {
+    position: absolute;
+    z-index: 20;
+    right: 0;
+    top: calc(100% + 0.35rem);
+    min-width: 190px;
+    padding: 0.35rem;
+    background: #1f2937;
+    border: 1px solid #4b5563;
+    border-radius: 0.5rem;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+}
+
+.export-dropdown[hidden] {
+    display: none;
+}
+
+.export-dropdown button {
+    display: block;
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    color: #f9fafb;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 0.3rem;
+}
+
+.export-dropdown button:hover {
+    background: #374151;
+}
+
+.table-relatorio-gerencial {
+    width: 100%;
+}
+
+.table-relatorio-gerencial .valor-numerico {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.table-relatorio-gerencial tfoot {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    font-weight: 700;
+    background: #1f2937;
+    color: #f9fafb;
+}
+
+.sem-dados-cell {
+    padding: 1.5rem;
+    text-align: center;
+    color: #9ca3af;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.85em;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.badge-positivo {
+    color: #bbf7d0;
+    background: rgba(22, 163, 74, 0.2);
+}
+
+.badge-alerta {
+    color: #fde68a;
+    background: rgba(217, 119, 6, 0.22);
+}
+
+.badge-negativo {
+    color: #fecaca;
+    background: rgba(220, 38, 38, 0.2);
+}
+
+@media print {
+    body * {
+        visibility: hidden !important;
+    }
+
+    .resultados-relatorio,
+    .resultados-relatorio * {
+        visibility: visible !important;
+    }
+
+    .resultados-relatorio {
+        position: absolute !important;
+        inset: 0 auto auto 0 !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        color: #111827 !important;
+        background: #fff !important;
+    }
+
+    .resultados-relatorio .table-responsive {
+        overflow: visible !important;
+    }
+
+    .table-relatorio-gerencial {
+        border-collapse: collapse !important;
+        color: #111827 !important;
+        font-size: 9pt !important;
+    }
+
+    .table-relatorio-gerencial th,
+    .table-relatorio-gerencial td {
+        padding: 0.35rem !important;
+        color: #111827 !important;
+        border: 1px solid #9ca3af !important;
+        background: #fff !important;
+    }
+
+    .status-badge {
+        color: #111827 !important;
+        background: transparent !important;
+        border: 1px solid #9ca3af !important;
+    }
 }
 </style>
 

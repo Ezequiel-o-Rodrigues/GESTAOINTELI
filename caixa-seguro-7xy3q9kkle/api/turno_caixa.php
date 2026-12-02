@@ -31,8 +31,8 @@ try {
             $stmt->execute([(int) $turno['id']]);
             $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $stmt = $db->prepare(
-                'SELECT usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot
-                 FROM turnos_caixa_participantes_equipe
+                'SELECT funcionario_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot
+                 FROM turnos_caixa_participantes_equipe_funcionarios
                  WHERE turno_caixa_id = ?
                  ORDER BY nome_snapshot'
             );
@@ -90,14 +90,14 @@ try {
             $participantes = obterFuncionariosElegiveisTaxa($db, 'garcom');
         }
         if ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0 && !$participantes) {
-            throw new DomainException('Vincule ao menos um funcionário garçom ativo a uma conta para participar do rateio GLOBAL.');
+            throw new DomainException('Cadastre ao menos um funcionário garçom ativo com conta de acesso ativa para participar do rateio GLOBAL.');
         }
 
         $participantesEquipe = $config['team_rate_percent'] > 0
             ? obterFuncionariosElegiveisTaxa($db)
             : [];
         if ($config['team_rate_percent'] > 0 && !$participantesEquipe) {
-            throw new DomainException('Vincule ao menos um funcionário ativo de qualquer categoria a uma conta para participar do rateio da equipe.');
+            throw new DomainException('Cadastre ao menos um funcionário ativo que não seja garçom para participar do rateio da equipe.');
         }
 
         $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
@@ -111,12 +111,13 @@ try {
 
         $stmt = $db->prepare(
             'INSERT INTO turnos_caixa_participantes
-                (turno_caixa_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot)
-             VALUES (?, ?, ?, ?, ?)'
+                (turno_caixa_id, funcionario_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot)
+             VALUES (?, ?, ?, ?, ?, ?)'
         );
         foreach ($participantes as $participante) {
             $stmt->execute([
                 $turnoId,
+                (int) $participante['funcionario_id'],
                 (int) $participante['usuario_id'],
                 (string) $participante['nome'],
                 (string) $participante['perfil'],
@@ -124,16 +125,17 @@ try {
             ]);
         }
         $stmt = $db->prepare(
-            'INSERT INTO turnos_caixa_participantes_equipe
-                (turno_caixa_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot)
-             VALUES (?, ?, ?, ?, ?)'
+            'INSERT INTO turnos_caixa_participantes_equipe_funcionarios
+                (turno_caixa_id, funcionario_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot)
+             VALUES (?, ?, ?, ?, ?, ?)'
         );
         foreach ($participantesEquipe as $participante) {
             $stmt->execute([
                 $turnoId,
-                (int) $participante['usuario_id'],
+                (int) $participante['funcionario_id'],
+                $participante['usuario_id'],
                 (string) $participante['nome'],
-                (string) $participante['perfil'],
+                $participante['perfil'],
                 (string) $participante['categoria']
             ]);
         }
@@ -179,7 +181,7 @@ try {
     $totalTaxa = round($totalTaxaGarcons + $totalTaxaEquipe, 2);
 
     $stmt = $db->prepare(
-        'SELECT usuario_id, nome_snapshot, categoria_snapshot
+        'SELECT funcionario_id, usuario_id, nome_snapshot, categoria_snapshot
          FROM turnos_caixa_participantes
          WHERE turno_caixa_id = ?
          ORDER BY usuario_id'
@@ -192,20 +194,21 @@ try {
 
     $bases = [];
     foreach ($participantes as $participante) {
-        $bases[(int) $participante['usuario_id']] = 1;
+        $bases[(int) $participante['funcionario_id']] = 1;
     }
     $valores = dividirValorProporcional($totalTaxaGarcons, $bases);
     $stmt = $db->prepare(
         'INSERT INTO gorjeta_distribuicoes_turno
-            (turno_caixa_id, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_distribuido)
-         VALUES (?, ?, ?, ?, ?)'
+            (turno_caixa_id, funcionario_id, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_distribuido)
+         VALUES (?, ?, ?, ?, ?, ?)'
     );
     $totalDistribuido = 0.0;
     foreach ($participantes as $participante) {
-        $valor = $valores[(int) $participante['usuario_id']] ?? 0;
+        $valor = $valores[(int) $participante['funcionario_id']] ?? 0;
         $totalDistribuido = round($totalDistribuido + $valor, 2);
         $stmt->execute([
             $turnoId,
+            (int) $participante['funcionario_id'],
             (int) $participante['usuario_id'],
             $participante['nome_snapshot'],
             $participante['categoria_snapshot'],
@@ -214,10 +217,10 @@ try {
     }
 
     $stmt = $db->prepare(
-        'SELECT usuario_id, nome_snapshot, categoria_snapshot
-         FROM turnos_caixa_participantes_equipe
+        'SELECT funcionario_id, usuario_id, nome_snapshot, categoria_snapshot
+         FROM turnos_caixa_participantes_equipe_funcionarios
          WHERE turno_caixa_id = ?
-         ORDER BY usuario_id'
+         ORDER BY funcionario_id'
     );
     $stmt->execute([$turnoId]);
     $participantesEquipe = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -227,20 +230,21 @@ try {
 
     $basesEquipe = [];
     foreach ($participantesEquipe as $participante) {
-        $basesEquipe[(int) $participante['usuario_id']] = 1;
+        $basesEquipe[(int) $participante['funcionario_id']] = 1;
     }
     $valoresEquipe = dividirValorProporcional($totalTaxaEquipe, $basesEquipe);
     $stmtEquipe = $db->prepare(
-        'INSERT INTO gorjeta_distribuicoes_turno_equipe
-            (turno_caixa_id, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_distribuido)
-         VALUES (?, ?, ?, ?, ?)'
+        'INSERT INTO gorjeta_distribuicoes_turno_equipe_funcionarios
+            (turno_caixa_id, funcionario_id, usuario_id, funcionario_nome_snapshot, categoria_snapshot, valor_distribuido)
+         VALUES (?, ?, ?, ?, ?, ?)'
     );
     foreach ($participantesEquipe as $participante) {
-        $valor = $valoresEquipe[(int) $participante['usuario_id']] ?? 0;
+        $valor = $valoresEquipe[(int) $participante['funcionario_id']] ?? 0;
         $totalDistribuido = round($totalDistribuido + $valor, 2);
         $stmtEquipe->execute([
             $turnoId,
-            (int) $participante['usuario_id'],
+            (int) $participante['funcionario_id'],
+            $participante['usuario_id'],
             $participante['nome_snapshot'],
             $participante['categoria_snapshot'],
             $valor

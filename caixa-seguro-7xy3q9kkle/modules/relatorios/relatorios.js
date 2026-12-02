@@ -20,6 +20,24 @@ class Relatorios {
         document.addEventListener('site-theme-changed', (event) => {
             this.atualizarTemaGraficos(event.detail.dark);
         });
+        document.addEventListener('click', (event) => {
+            const menu = document.getElementById('menu-exportar-relatorio');
+            const button = document.getElementById('btn-exportar-relatorio');
+            if (menu && button && !menu.parentElement.contains(event.target)) {
+                menu.hidden = true;
+                button.setAttribute('aria-expanded', 'false');
+            }
+        });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                const menu = document.getElementById('menu-exportar-relatorio');
+                const button = document.getElementById('btn-exportar-relatorio');
+                if (menu && button) {
+                    menu.hidden = true;
+                    button.setAttribute('aria-expanded', 'false');
+                }
+            }
+        });
         this.carregarDadosIniciais();
         this.carregarAlertasPerda();
     }
@@ -262,82 +280,143 @@ class Relatorios {
 
 
     async gerarRelatorio() {
-    const dataInicio = document.getElementById('data-inicio').value;
-    const dataFim = document.getElementById('data-fim').value;
-    const tipoRelatorio = document.getElementById('tipo-relatorio').value;
+        const dataInicio = document.getElementById('data-inicio').value;
+        const dataFim = document.getElementById('data-fim').value;
+        const tipoRelatorio = document.getElementById('tipo-relatorio').value;
+        const exportButton = document.getElementById('btn-exportar-relatorio');
 
-    if (!dataInicio || !dataFim) {
-        alert('Selecione as datas de início e fim');
-        return;
-    }
-
-    try {
-        let url = '';
-        let params = `?data_inicio=${dataInicio}&data_fim=${dataFim}`;
-
-        switch(tipoRelatorio) {
-            case 'vendas':
-                url = '../../api/relatorio_vendas_periodo.php';
-                params += '&tipo=diario';
-                break;
-            case 'produtos':
-                url = '../../api/relatorio_produtos_vendidos.php';
-                break;
-            case 'analise_estoque':
-                url = '../../api/relatorio_analise_estoque.php';
-                const categoria = document.getElementById('filtro-categoria')?.value;
-                const valorMinimo = document.getElementById('filtro-valor-minimo')?.value;
-                const tipoFiltro = document.getElementById('filtro-tipo')?.value;
-                
-                if (categoria) params += `&categoria_id=${categoria}`;
-                if (valorMinimo) params += `&valor_minimo=${valorMinimo}`;
-                if (tipoFiltro) params += `&tipo_filtro=${tipoFiltro}`;
-            
-                break;
+        if (!dataInicio || !dataFim || dataInicio > dataFim) {
+            alert('Informe um período válido, com data inicial menor ou igual à final.');
+            return;
         }
 
-        console.log('URL da requisição:', url + params);
-
-        const response = await fetch(url + params);
-        const resultado = await response.json();
-
-        console.log('Resultado da API:', resultado);
-
-        if (resultado.success) {
-            let dadosArray = Array.isArray(resultado.data) ? resultado.data : [];
-            this.exibirResultados(dadosArray, tipoRelatorio, resultado.totais, resultado.periodo);
-        } else {
-            alert('Erro ao gerar relatório: ' + (resultado.message || 'Erro desconhecido'));
+        if (exportButton) {
+            exportButton.disabled = true;
         }
-    } catch (error) {
-        console.error('Erro completo ao gerar relatório:', error);
-        alert('Erro ao gerar relatório: ' + error.message);
-    }
-}
 
-    exibirResultados(dados, tipo, totais = {}, periodo = {}) {
-    const container = document.querySelector('.resultados-relatorio');
-    
-    let html = '';
-      if (tipo === 'analise_estoque') {
-        html += this.criarFiltrosAvancados();
-    }
-    switch(tipo) {
-        case 'vendas':
-            html = this.criarTabelaVendas(dados);
-            break;
-        case 'produtos':
-            html = this.criarTabelaProdutos(dados);
-            break;
-        case 'analise_estoque':
-            html = this.criarTabelaAnaliseEstoque(dados, totais, periodo);
-            break;
-        default:
-            html = '<div class="sem-dados">Tipo de relatório não reconhecido</div>';
+        try {
+            const response = await fetch('../../api/gerar_relatorio.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    data_inicio: dataInicio,
+                    data_fim: dataFim,
+                    tipo_relatorio: tipoRelatorio
+                })
+            });
+            const resultado = await response.json();
+
+            if (!response.ok || !resultado.success) {
+                throw new Error(resultado.message || 'Não foi possível gerar o relatório.');
+            }
+
+            this.exibirResultados(resultado);
+        } catch (error) {
+            console.error('Erro ao gerar relatório:', error);
+            alert('Erro ao gerar relatório: ' + error.message);
+        }
     }
 
-    container.innerHTML = html;
-}
+    escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#039;'
+        })[character]);
+    }
+
+    formatarValorRelatorio(value, type) {
+        if (value === null || value === undefined || value === '') {
+            return '—';
+        }
+        if (type === 'moeda') {
+            return this.formatarMoeda(value);
+        }
+        if (type === 'percentual') {
+            return `${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number(value) || 0)}%`;
+        }
+        if (type === 'numero' && Number.isFinite(Number(value))) {
+            return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(Number(value));
+        }
+        if (type === 'data') {
+            const dateValue = String(value);
+            const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dateValue);
+            const date = new Date(dateOnly ? `${dateValue}T00:00:00` : dateValue.replace(' ', 'T'));
+            if (!Number.isNaN(date.getTime())) {
+                return date.toLocaleString('pt-BR', dateOnly ? { dateStyle: 'short' } : undefined);
+            }
+        }
+        return this.escapeHtml(value);
+    }
+
+    exibirResultados(payload) {
+        const container = document.querySelector('.resultados-relatorio');
+        const columns = Array.isArray(payload.colunas) ? payload.colunas : [];
+        const rows = Array.isArray(payload.linhas) ? payload.linhas : [];
+        const totals = payload.totais || {};
+        const reportTitle = document.querySelector('#tipo-relatorio option:checked')?.textContent.trim() || 'Relatório';
+
+        if (!container || columns.length === 0) {
+            throw new Error('O relatório retornou um formato inválido.');
+        }
+
+        const headers = columns.map((column) =>
+            `<th scope="col" class="${['moeda', 'numero', 'percentual'].includes(column.tipo) ? 'valor-numerico' : ''}">${this.escapeHtml(column.titulo)}</th>`
+        ).join('');
+        const body = rows.length
+            ? rows.map((row) => `<tr>${columns.map((column) => {
+                const rawValue = row[column.chave];
+                const value = this.formatarValorRelatorio(rawValue, column.tipo);
+                if (column.tipo === 'percentual') {
+                    const numericValue = Number(rawValue) || 0;
+                    const badgeClass = numericValue >= 100 ? 'badge-positivo' : (numericValue > 0 ? 'badge-alerta' : 'badge-negativo');
+                    return `<td class="valor-numerico"><span class="status-badge ${badgeClass}">${value}</span></td>`;
+                }
+                if (column.tipo === 'status') {
+                    const normalized = String(rawValue ?? '').toLocaleLowerCase('pt-BR');
+                    const badgeClass = /atingida|estrela|positivo|fechado|conclu[ií]do/.test(normalized)
+                        ? 'badge-positivo'
+                        : (/abaixo|cão|perda|cancel|alerta/.test(normalized) ? 'badge-negativo' : 'badge-alerta');
+                    return `<td><span class="status-badge ${badgeClass}">${value}</span></td>`;
+                }
+                return `<td class="${['moeda', 'numero'].includes(column.tipo) ? 'valor-numerico' : ''}">${value}</td>`;
+            }).join('')}</tr>`).join('')
+            : `<tr><td class="sem-dados-cell" colspan="${columns.length}">Nenhum dado encontrado no período selecionado.</td></tr>`;
+
+        const footer = `<tr>${columns.map((column, index) => {
+            const rawValue = totals[column.chave];
+            if (index === 0 && (rawValue === undefined || rawValue === null || rawValue === '')) {
+                return '<th scope="row">Total Geral</th>';
+            }
+            if (rawValue === undefined || rawValue === null || rawValue === '') {
+                return '<td></td>';
+            }
+            const value = this.formatarValorRelatorio(rawValue, column.tipo);
+            return `<td class="${['moeda', 'numero', 'percentual'].includes(column.tipo) ? 'valor-numerico' : ''}">${value}</td>`;
+        }).join('')}</tr>`;
+
+        container.innerHTML = `
+            <h3>${this.escapeHtml(reportTitle)}</h3>
+            <div class="table-responsive">
+                <table class="table table-relatorio-gerencial">
+                    <thead><tr>${headers}</tr></thead>
+                    <tbody>${body}</tbody>
+                    <tfoot>${footer}</tfoot>
+                </table>
+            </div>`;
+
+        const exportButton = document.getElementById('btn-exportar-relatorio');
+        const exportMenu = document.getElementById('menu-exportar-relatorio');
+        if (exportButton) {
+            exportButton.disabled = rows.length === 0;
+            exportButton.setAttribute('aria-expanded', 'false');
+        }
+        if (exportMenu) {
+            exportMenu.hidden = true;
+        }
+    }
     criarTabelaVendas(dados) {
         if (!Array.isArray(dados) || dados.length === 0) {
             return '<div class="sem-dados">Nenhuma venda encontrada no período selecionado</div>';
@@ -638,21 +717,32 @@ class Relatorios {
         }).format(numero);
     }
 
-    exportarRelatorio() {
+    exportarRelatorio(formato = 'csv') {
         const tabela = document.querySelector('.resultados-relatorio table');
-        if (!tabela) {
+        if (!tabela || !document.getElementById('btn-exportar-relatorio') || document.getElementById('btn-exportar-relatorio').disabled) {
             alert('Gere um relatório primeiro para exportar');
             return;
         }
 
-        const html = tabela.outerHTML;
-        const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+        if (formato === 'pdf') {
+            window.print();
+            return;
+        }
+
+        const linhas = Array.from(tabela.querySelectorAll('tr')).map((linha) =>
+            Array.from(linha.querySelectorAll('th, td')).map((celula) => {
+                const valor = celula.innerText.replace(/\s+/g, ' ').trim();
+                return `"${valor.replace(/"/g, '""')}"`;
+            }).join(';')
+        );
+        const conteudo = `\uFEFF${linhas.join('\r\n')}`;
+        const blob = new Blob([conteudo], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'relatorio.xls';
+        a.download = `relatorio-${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
-        URL.revokeObjectURL(url);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
     
     formatarData(data) {
@@ -1395,8 +1485,27 @@ function gerarRelatorio() {
     relatorios.gerarRelatorio();
 }
 
-function exportarRelatorio() {
-    relatorios.exportarRelatorio();
+function alternarMenuExportacao(event) {
+    const button = event.currentTarget;
+    const menu = document.getElementById('menu-exportar-relatorio');
+    if (!menu || button.disabled) {
+        return;
+    }
+
+    menu.hidden = !menu.hidden;
+    button.setAttribute('aria-expanded', String(!menu.hidden));
+}
+
+function exportarRelatorio(formato = 'csv') {
+    const menu = document.getElementById('menu-exportar-relatorio');
+    const button = document.getElementById('btn-exportar-relatorio');
+    if (menu) {
+        menu.hidden = true;
+    }
+    if (button) {
+        button.setAttribute('aria-expanded', 'false');
+    }
+    relatorios.exportarRelatorio(formato);
 }
 
 function marcarPerdaVisualizada(perdaId) {

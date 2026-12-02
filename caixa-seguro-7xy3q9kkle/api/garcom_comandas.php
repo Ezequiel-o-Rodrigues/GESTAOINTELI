@@ -13,10 +13,11 @@ try {
         $stmt = $db->prepare(
             "SELECT c.id, c.cliente_nome, c.mesa_numero, c.mesa_id, c.valor_total, c.created_at,
                     c.titular_usuario_id,
-                    COALESCE(u.nome, g.nome) AS garcom_nome
+                    COALESCE(u.nome, f.nome) AS garcom_nome
              FROM comandas c
              LEFT JOIN usuarios u ON u.id = c.garcom_usuario_id
              LEFT JOIN garcons g ON g.id = c.garcom_id
+             LEFT JOIN funcionarios f ON f.id = g.funcionario_id
              WHERE c.status = 'aberta'
              ORDER BY c.created_at DESC, c.id DESC"
         );
