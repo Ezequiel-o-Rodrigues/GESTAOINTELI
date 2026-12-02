@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS `funcionarios` (
   `id` INT(11) NOT NULL AUTO_INCREMENT,
   `nome` VARCHAR(100) NOT NULL,
   `email` VARCHAR(190) DEFAULT NULL,
-  `categoria` ENUM('cozinha', 'cumim', 'garcom', 'limpeza', 'caixa', 'admin', 'estoque', 'outro') NOT NULL DEFAULT 'outro',
+  `categoria` ENUM('cozinha', 'cumim', 'garcom', 'limpeza', 'caixa', 'admin', 'estoque', 'rh', 'outro') NOT NULL DEFAULT 'outro',
   `ativo` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

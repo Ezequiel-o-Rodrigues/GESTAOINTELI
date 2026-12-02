@@ -1,8 +1,12 @@
 -- Perfil de acesso do RH e armazenamento das folhas mensais.
--- Execute depois de migracao_modulo_garcom.sql e migracao_metas_pagamentos_funcionarios.sql.
+-- Execute depois de migracao_normalizacao_funcionarios.sql,
+-- migracao_modulo_garcom.sql e migracao_metas_pagamentos_funcionarios.sql.
 
 ALTER TABLE `usuarios`
   MODIFY COLUMN `perfil` ENUM('admin', 'rh', 'caixa', 'estoque', 'garcom') NOT NULL DEFAULT 'caixa';
+
+ALTER TABLE `funcionarios`
+  MODIFY COLUMN `categoria` ENUM('cozinha', 'cumim', 'garcom', 'limpeza', 'caixa', 'admin', 'estoque', 'rh', 'outro') NOT NULL DEFAULT 'outro';
 
 CREATE TABLE IF NOT EXISTS `folhas_pagamento_mensal` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

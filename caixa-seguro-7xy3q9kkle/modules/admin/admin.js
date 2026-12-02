@@ -49,16 +49,15 @@ function openUserModal(user) {
 }
 
 function atualizarFuncionariosDisponiveis(select, perfil, usuarioId, funcionarioAtual) {
-    if (perfil === 'rh') {
-        select.value = '';
-        select.required = false;
-        select.disabled = true;
-        return;
-    }
     select.disabled = false;
-    select.required = true;
+    select.required = perfil !== 'rh';
+    const label = document.getElementById('userFuncionarioLabel');
+    if (label) {
+        label.textContent = perfil === 'rh' ? 'Funcionário vinculado (opcional)' : 'Funcionário *';
+    }
     const categoriaPorPerfil = {
         admin: 'admin',
+        rh: 'rh',
         caixa: 'caixa',
         estoque: 'estoque',
         garcom: 'garcom'

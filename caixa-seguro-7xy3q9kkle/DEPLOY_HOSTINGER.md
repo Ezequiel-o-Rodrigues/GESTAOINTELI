@@ -174,12 +174,14 @@ comissões soma o salário base mensal, as comissões/gorjetas e as bonificaçõ
 de metas ativas atingidas que terminam no período selecionado.
 
 Para separar as rotinas de pessoas das configurações do software, execute
-`migracao_modulo_rh.sql` depois de `migracao_modulo_garcom.sql` e
+`migracao_modulo_rh.sql` depois de `migracao_normalizacao_funcionarios.sql`,
+`migracao_modulo_garcom.sql` e
 `migracao_metas_pagamentos_funcionarios.sql`. A migração libera o perfil
-`rh` e cria as tabelas para folhas mensais e seus descontos. Cadastre a conta
-com perfil Recursos Humanos na Administração; esse perfil acessa somente o
-módulo RH e a Ajuda. O RH reúne cadastro de funcionários, metas, taxa de
-serviço e folha mensal.
+`rh`, adiciona a categoria Recursos Humanos ao cadastro de funcionários e cria
+as tabelas para folhas mensais e seus descontos. Cadastre funcionários da
+equipe de RH na categoria Recursos Humanos; o vínculo da conta com esse
+funcionário é opcional. O perfil RH acessa somente o módulo RH e a Ajuda. O RH
+reúne cadastro de funcionários, metas, taxa de serviço e folha mensal.
 
 A folha é atualizada quando aberta ou atualizada pelo RH enquanto estiver em
 aberto. Selecione um mês-calendário e todos os funcionários ou um funcionário

@@ -18,7 +18,9 @@ $adminRoutes = [
     'mapa-mesas' => PathConfig::modules('admin/mapa-mesas.php')
 ];
 $adminPage = isset($adminRoutes[$adminPage]) ? $adminPage : 'inicio';
-$adminRedirectUrl = $adminRoutes[$adminPage];
+$adminRedirectUrl = $isRhUser
+    ? PathConfig::modules('rh/' . ($adminPage === 'funcionarios' ? 'funcionarios.php' : 'taxa-servico.php'))
+    : $adminRoutes[$adminPage];
 $adminPageTitles = [
     'usuarios' => 'Usuários',
     'taxa-servico' => 'Taxa de serviço',
@@ -52,6 +54,7 @@ $categoriasFuncionarios = [
     'caixa' => 'Caixa',
     'admin' => 'Administração',
     'estoque' => 'Estoque',
+    'rh' => 'Recursos Humanos',
     'outro' => 'Outro'
 ];
 
@@ -98,9 +101,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nome = trim((string) ($_POST['nome'] ?? ''));
             $email = trim((string) ($_POST['email'] ?? ''));
             $perfil = strtolower(trim((string) ($_POST['perfil'] ?? 'caixa')));
-            $funcionarioId = $perfil === 'rh'
+            $funcionarioIdRaw = trim((string) ($_POST['funcionario_id'] ?? ''));
+            $funcionarioId = $funcionarioIdRaw === ''
                 ? null
-                : filter_var($_POST['funcionario_id'] ?? null, FILTER_VALIDATE_INT);
+                : filter_var($funcionarioIdRaw, FILTER_VALIDATE_INT);
             $ativo = isset($_POST['ativo']) ? 1 : 0;
             $senha = (string) ($_POST['senha'] ?? '');
             $funcionarioAtualId = null;
@@ -121,12 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $categoriasPorPerfil = [
                 'admin' => 'admin',
+                'rh' => 'rh',
                 'caixa' => 'caixa',
                 'estoque' => 'estoque',
                 'garcom' => 'garcom'
             ];
-            if ($perfil !== 'rh') {
-                if ($funcionarioId === false || $funcionarioId < 1) {
+            if ($perfil !== 'rh' || $funcionarioId !== null) {
+                if ($funcionarioId === false || $funcionarioId === null || $funcionarioId < 1) {
                     throw new Exception('Selecione o funcionário que terá acesso ao sistema.');
                 }
                 $stmt = $db->prepare('SELECT categoria, ativo FROM funcionarios WHERE id = ?');
@@ -312,6 +317,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $categoriaFuncionario = $funcionarioVinculo['categoria'];
             $perfilPorCategoria = [
                 'admin' => 'admin',
+                'rh' => 'rh',
                 'caixa' => 'caixa',
                 'estoque' => 'estoque',
                 'garcom' => 'garcom'
@@ -399,7 +405,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($stmt->fetchColumn() === false) {
                     throw new Exception('Funcionário não encontrado.');
                 }
-                $perfilPorCategoria = ['admin' => 'admin', 'caixa' => 'caixa', 'estoque' => 'estoque', 'garcom' => 'garcom'];
+                $perfilPorCategoria = ['admin' => 'admin', 'rh' => 'rh', 'caixa' => 'caixa', 'estoque' => 'estoque', 'garcom' => 'garcom'];
                 $stmt = $db->prepare('SELECT perfil FROM usuarios WHERE funcionario_id = ?');
                 $stmt->execute([$id]);
                 $perfilVinculado = $stmt->fetchColumn();
@@ -818,10 +824,10 @@ require_once __DIR__ . '/../../includes/header.php';
                                 <option value="estoque">Estoque</option>
                                 <option value="garcom">Garçom</option>
                             </select>
-                            <div class="form-text">O perfil determina quais módulos e operações estarão disponíveis. Contas de RH não precisam ser vinculadas ao cadastro de funcionário.</div>
+                            <div class="form-text">O perfil determina quais módulos e operações estarão disponíveis. Para RH, o vínculo com um funcionário da categoria Recursos Humanos é opcional.</div>
                         </div>
                         <div class="mb-3">
-                            <label for="userFuncionario" class="form-label">Funcionário *</label>
+                            <label for="userFuncionario" class="form-label" id="userFuncionarioLabel">Funcionário *</label>
                             <select class="form-select" id="userFuncionario" name="funcionario_id" required>
                                 <option value="">Selecione o funcionário que terá acesso</option>
                                 <?php foreach ($funcionariosParaConta as $funcionarioConta): ?>
@@ -1016,7 +1022,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                         <option value="0">Sem vínculo</option>
                                         <?php foreach ($usuariosVinculaveis as $usuarioVinculavel): ?>
                                         <?php
-                                        $perfilEsperado = ['admin' => 'admin', 'caixa' => 'caixa', 'estoque' => 'estoque', 'garcom' => 'garcom'][$funcionario['categoria']] ?? '';
+                                        $perfilEsperado = ['admin' => 'admin', 'rh' => 'rh', 'caixa' => 'caixa', 'estoque' => 'estoque', 'garcom' => 'garcom'][$funcionario['categoria']] ?? '';
                                         if ($perfilEsperado === '' || $usuarioVinculavel['perfil'] !== $perfilEsperado) continue;
                                         if ($usuarioVinculavel['funcionario_id'] !== null
                                             && (int) $usuarioVinculavel['funcionario_id'] !== (int) $funcionario['id']) continue;
