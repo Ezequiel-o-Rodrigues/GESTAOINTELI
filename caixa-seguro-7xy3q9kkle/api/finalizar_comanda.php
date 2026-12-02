@@ -232,7 +232,7 @@ try {
             c.cliente_nome,
             c.mesa_numero,
             MAX(COALESCE(u.nome, f.nome, g.nome) COLLATE utf8mb4_unicode_ci) as garcom_nome,
-            MAX(g.codigo COLLATE utf8mb4_unicode_ci) as garcom_codigo,
+            MAX(g.codigo COLLATE utf8mb4_unicode_ci) as garcom_codigo
         FROM comandas c
         LEFT JOIN garcons g ON c.garcom_id = g.id
         LEFT JOIN funcionarios f ON f.id = g.funcionario_id
