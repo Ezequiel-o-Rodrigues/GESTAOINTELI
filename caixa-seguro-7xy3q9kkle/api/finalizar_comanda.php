@@ -120,8 +120,8 @@ try {
             c.data_venda,
             c.cliente_nome,
             c.mesa_numero,
-            MAX(COALESCE(u.nome, g.nome)) as garcom_nome,
-            MAX(g.codigo) as garcom_codigo,
+            MAX(COALESCE(u.nome, g.nome) COLLATE utf8mb4_unicode_ci) as garcom_nome,
+            MAX(g.codigo COLLATE utf8mb4_unicode_ci) as garcom_codigo,
             GROUP_CONCAT(CONCAT(p.nome, '|', ic.quantidade, '|', ic.preco_unitario, '|', ic.subtotal) SEPARATOR ';') as itens
         FROM comandas c
         LEFT JOIN garcons g ON c.garcom_id = g.id
