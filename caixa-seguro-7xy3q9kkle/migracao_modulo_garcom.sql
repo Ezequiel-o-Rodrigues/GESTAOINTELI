@@ -2,7 +2,7 @@
 -- Faça backup do banco antes de executar. Pode ser reexecutada com segurança.
 
 ALTER TABLE `usuarios`
-    MODIFY COLUMN `perfil` ENUM('admin', 'caixa', 'estoque', 'garcom') NOT NULL DEFAULT 'caixa';
+    MODIFY COLUMN `perfil` ENUM('admin', 'rh', 'caixa', 'estoque', 'garcom') NOT NULL DEFAULT 'caixa';
 
 SET @migration_sql = IF(
     (SELECT COUNT(*) FROM information_schema.COLUMNS

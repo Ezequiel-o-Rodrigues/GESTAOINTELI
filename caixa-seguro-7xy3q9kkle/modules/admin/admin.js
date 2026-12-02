@@ -49,6 +49,14 @@ function openUserModal(user) {
 }
 
 function atualizarFuncionariosDisponiveis(select, perfil, usuarioId, funcionarioAtual) {
+    if (perfil === 'rh') {
+        select.value = '';
+        select.required = false;
+        select.disabled = true;
+        return;
+    }
+    select.disabled = false;
+    select.required = true;
     const categoriaPorPerfil = {
         admin: 'admin',
         caixa: 'caixa',

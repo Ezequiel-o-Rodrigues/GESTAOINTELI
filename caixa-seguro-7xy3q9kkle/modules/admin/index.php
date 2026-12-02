@@ -1,17 +1,20 @@
 <?php
 require_once __DIR__ . '/../../includes/permissions.php';
-requireModuleAccess('admin');
+$adminPage = $adminPage ?? 'inicio';
+requireModuleAccess(in_array($adminPage, ['funcionarios', 'taxa-servico'], true) ? 'rh' : 'admin');
+$isRhArea = in_array($adminPage, ['funcionarios', 'taxa-servico'], true);
+$isRhUser = currentUserRole() === 'rh';
 
 require_once PathConfig::config('database.php');
 require_once __DIR__ . '/../../includes/functions.php';
 
-$adminPage = $adminPage ?? 'inicio';
 $adminRoutes = [
     'inicio' => PathConfig::modules('admin/'),
     'usuarios' => PathConfig::modules('admin/usuarios.php'),
     'taxa-servico' => PathConfig::modules('admin/taxa-servico.php'),
     'funcionarios' => PathConfig::modules('admin/funcionarios.php'),
     'metas' => PathConfig::modules('admin/metas.php'),
+    'rh' => PathConfig::modules('rh/'),
     'mapa-mesas' => PathConfig::modules('admin/mapa-mesas.php')
 ];
 $adminPage = isset($adminRoutes[$adminPage]) ? $adminPage : 'inicio';
@@ -78,6 +81,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception('A sessão do formulário expirou. Atualize a página e tente novamente.');
         }
 
+        if (currentUserRole() === 'rh') {
+            $rhAllowedActions = $adminPage === 'funcionarios'
+                ? ['save_garcom', 'toggle_garcom', 'remove_garcom']
+                : ($adminPage === 'taxa-servico' ? ['save_tip_settings'] : []);
+            if (!in_array($action, $rhAllowedActions, true)) {
+                throw new Exception('Seu perfil não tem permissão para esta operação.');
+            }
+        }
+
         if ($action === 'save_user') {
             if (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn) {
                 throw new Exception('Execute migracao_normalizacao_funcionarios.sql antes de cadastrar ou editar contas de acesso.');
@@ -86,7 +98,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nome = trim((string) ($_POST['nome'] ?? ''));
             $email = trim((string) ($_POST['email'] ?? ''));
             $perfil = strtolower(trim((string) ($_POST['perfil'] ?? 'caixa')));
-            $funcionarioId = filter_var($_POST['funcionario_id'] ?? null, FILTER_VALIDATE_INT);
+            $funcionarioId = $perfil === 'rh'
+                ? null
+                : filter_var($_POST['funcionario_id'] ?? null, FILTER_VALIDATE_INT);
             $ativo = isset($_POST['ativo']) ? 1 : 0;
             $senha = (string) ($_POST['senha'] ?? '');
             $funcionarioAtualId = null;
@@ -102,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($nome === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 throw new Exception('Informe um nome e um e-mail válido.');
             }
-            if (!in_array($perfil, ['admin', 'caixa', 'estoque', 'garcom'], true)) {
+            if (!in_array($perfil, ['admin', 'rh', 'caixa', 'estoque', 'garcom'], true)) {
                 throw new Exception('Perfil inválido.');
             }
             $categoriasPorPerfil = [
@@ -111,30 +125,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'estoque' => 'estoque',
                 'garcom' => 'garcom'
             ];
-            if ($funcionarioId === false || $funcionarioId < 1) {
-                throw new Exception('Selecione o funcionário que terá acesso ao sistema.');
-            }
-            $stmt = $db->prepare('SELECT categoria, ativo FROM funcionarios WHERE id = ?');
-            $stmt->execute([$funcionarioId]);
-            $funcionarioConta = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (!$funcionarioConta
-                || ((int) $funcionarioConta['ativo'] !== 1 && (int) $funcionarioAtualId !== (int) $funcionarioId)) {
-                throw new Exception('O funcionário selecionado não existe ou está inativo.');
-            }
-            if ($funcionarioConta['categoria'] !== $categoriasPorPerfil[$perfil]) {
-                throw new Exception('O perfil de acesso deve corresponder à categoria do funcionário.');
-            }
-            if ($perfil === 'garcom') {
-                $stmt = $db->prepare('SELECT id FROM garcons WHERE funcionario_id = ? AND ativo = 1');
-                $stmt->execute([$funcionarioId]);
-                if (!$stmt->fetchColumn()) {
-                    throw new Exception('Edite o funcionário e informe um código ativo antes de criar a conta de garçom.');
+            if ($perfil !== 'rh') {
+                if ($funcionarioId === false || $funcionarioId < 1) {
+                    throw new Exception('Selecione o funcionário que terá acesso ao sistema.');
                 }
-            }
-            $stmt = $db->prepare('SELECT id FROM usuarios WHERE funcionario_id = ? AND id <> ?');
-            $stmt->execute([$funcionarioId, $id ?? 0]);
-            if ($stmt->fetchColumn()) {
-                throw new Exception('Este funcionário já possui uma conta de acesso vinculada.');
+                $stmt = $db->prepare('SELECT categoria, ativo FROM funcionarios WHERE id = ?');
+                $stmt->execute([$funcionarioId]);
+                $funcionarioConta = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$funcionarioConta
+                    || ((int) $funcionarioConta['ativo'] !== 1 && (int) $funcionarioAtualId !== (int) $funcionarioId)) {
+                    throw new Exception('O funcionário selecionado não existe ou está inativo.');
+                }
+                if ($funcionarioConta['categoria'] !== $categoriasPorPerfil[$perfil]) {
+                    throw new Exception('O perfil de acesso deve corresponder à categoria do funcionário.');
+                }
+                if ($perfil === 'garcom') {
+                    $stmt = $db->prepare('SELECT id FROM garcons WHERE funcionario_id = ? AND ativo = 1');
+                    $stmt->execute([$funcionarioId]);
+                    if (!$stmt->fetchColumn()) {
+                        throw new Exception('Edite o funcionário e informe um código ativo antes de criar a conta de garçom.');
+                    }
+                }
+                $stmt = $db->prepare('SELECT id FROM usuarios WHERE funcionario_id = ? AND id <> ?');
+                $stmt->execute([$funcionarioId, $id ?? 0]);
+                if ($stmt->fetchColumn()) {
+                    throw new Exception('Este funcionário já possui uma conta de acesso vinculada.');
+                }
             }
             if (($id === null || $senha !== '') && strlen($senha) < 8) {
                 throw new Exception('A senha deve ter pelo menos 8 caracteres.');
@@ -606,7 +622,7 @@ if ($adminPage === 'mapa-mesas') {
 
 $tituloPagina = $adminPage === 'inicio'
     ? 'Administração'
-    : $adminPageTitles[$adminPage] . ' | Administração';
+    : $adminPageTitles[$adminPage] . ($isRhArea ? ' | Recursos Humanos' : ' | Administração');
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
@@ -627,23 +643,11 @@ require_once __DIR__ . '/../../includes/header.php';
                     <p>Gerencie contas, perfis de acesso e permissões da equipe.</p>
                     <span class="module-card-action">Acessar usuários</span>
                 </a>
-                <a class="module-card module-card--amber" href="<?= htmlspecialchars($adminRoutes['taxa-servico'], ENT_QUOTES, 'UTF-8') ?>">
-                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
-                    <h2>Taxa de serviço</h2>
-                    <p>Configure percentuais e regras de distribuição da taxa.</p>
-                    <span class="module-card-action">Configurar taxa</span>
-                </a>
-                <a class="module-card module-card--blue" href="<?= htmlspecialchars($adminRoutes['funcionarios'], ENT_QUOTES, 'UTF-8') ?>">
-                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
-                    <h2>Funcionários</h2>
-                    <p>Cadastre garçons, vincule contas e consulte desempenho.</p>
-                    <span class="module-card-action">Acessar funcionários</span>
-                </a>
-                <a class="module-card module-card--amber" href="<?= htmlspecialchars(PathConfig::modules('admin/metas.php'), ENT_QUOTES, 'UTF-8') ?>">
-                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
-                    <h2>Metas e pagamentos</h2>
-                    <p>Acompanhe metas de vendas, comissões registradas e pagamentos da equipe.</p>
-                    <span class="module-card-action">Acessar metas e pagamentos</span>
+                <a class="module-card module-card--blue" href="<?= htmlspecialchars($adminRoutes['rh'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-kicker">GESTÃO DE PESSOAS</span>
+                    <h2>Recursos Humanos</h2>
+                    <p>Gerencie funcionários, metas, taxa de serviço e folhas mensais.</p>
+                    <span class="module-card-action">Acessar RH</span>
                 </a>
                 <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['mapa-mesas'], ENT_QUOTES, 'UTF-8') ?>">
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
@@ -656,30 +660,32 @@ require_once __DIR__ . '/../../includes/header.php';
     <?php else: ?>
         <header class="admin-view-heading">
             <div>
-                <a class="admin-back-link" href="<?= htmlspecialchars($adminRoutes['inicio'], ENT_QUOTES, 'UTF-8') ?>">
-                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Administração
+                <a class="admin-back-link" href="<?= htmlspecialchars($isRhArea ? $adminRoutes['rh'] : $adminRoutes['inicio'], ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> <?= $isRhArea ? 'Recursos Humanos' : 'Administração' ?>
                 </a>
-                <p class="dashboard-eyebrow">CONFIGURAÇÕES</p>
+                <p class="dashboard-eyebrow"><?= $isRhArea ? 'GESTÃO DE PESSOAS' : 'CONFIGURAÇÕES' ?></p>
                 <h1><?= htmlspecialchars($adminPageTitles[$adminPage], ENT_QUOTES, 'UTF-8') ?></h1>
                 <p><?= htmlspecialchars([
                     'usuarios' => 'Gerencie as contas e os níveis de acesso do sistema.',
                     'taxa-servico' => 'Defina como a taxa de serviço é cobrada e distribuída.',
-                    'funcionarios' => 'Gerencie garçons, vínculos de conta e desempenho.',
-                    'metas' => 'Acompanhe metas de vendas, pagamentos e comissões da equipe.',
+                    'funcionarios' => 'Gerencie funcionários, salários base e desempenho.',
+                    'metas' => 'Acompanhe metas, pagamentos e comissões da equipe.',
                     'mapa-mesas' => 'Configure o mapa visual e o posicionamento das mesas.'
                 ][$adminPage], ENT_QUOTES, 'UTF-8') ?></p>
             </div>
         </header>
-        <nav class="admin-section-nav" aria-label="Seções de administração">
-            <?php foreach ([
-                'usuarios' => ['Usuários', 'bi-people'],
-                'taxa-servico' => ['Taxa de serviço', 'bi-cash-coin'],
+        <nav class="admin-section-nav" aria-label="<?= $isRhArea ? 'Seções de Recursos Humanos' : 'Seções de administração' ?>">
+            <?php foreach ($isRhArea ? [
                 'funcionarios' => ['Funcionários', 'bi-person-lines-fill'],
-                'metas' => ['Metas e pagamentos', 'bi-trophy'],
+                'metas' => ['Metas', 'bi-trophy'],
+                'taxa-servico' => ['Taxa de serviço', 'bi-cash-coin'],
+                'rh' => ['Folha mensal', 'bi-cash-stack']
+            ] : [
+                'usuarios' => ['Usuários', 'bi-people'],
                 'mapa-mesas' => ['Mapeamento de mesas', 'bi-grid-3x3-gap']
             ] as $route => [$label, $icon]): ?>
                 <a class="admin-section-link<?= $adminPage === $route ? ' is-active' : '' ?>"
-                   href="<?= htmlspecialchars($adminRoutes[$route], ENT_QUOTES, 'UTF-8') ?>"
+                   href="<?= htmlspecialchars($isRhArea ? ($route === 'rh' ? PathConfig::modules('rh/pagamentos.php') : ($route === 'metas' ? PathConfig::modules('rh/metas.php?aba=metas') : PathConfig::modules('rh/' . ($route === 'funcionarios' ? 'funcionarios.php' : 'taxa-servico.php')))) : $adminRoutes[$route], ENT_QUOTES, 'UTF-8') ?>"
                    <?= $adminPage === $route ? 'aria-current="page"' : '' ?>>
                     <i class="bi <?= $icon ?>" aria-hidden="true"></i>
                     <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>
@@ -807,11 +813,12 @@ require_once __DIR__ . '/../../includes/header.php';
                             <label for="userPerfil" class="form-label">Perfil</label>
                             <select class="form-select" id="userPerfil" name="perfil" required>
                                 <option value="admin">Administrador</option>
+                                <option value="rh">Recursos Humanos</option>
                                 <option value="caixa">Caixa</option>
                                 <option value="estoque">Estoque</option>
                                 <option value="garcom">Garçom</option>
                             </select>
-                            <div class="form-text">O perfil determina quais módulos e operações estarão disponíveis para a conta.</div>
+                            <div class="form-text">O perfil determina quais módulos e operações estarão disponíveis. Contas de RH não precisam ser vinculadas ao cadastro de funcionário.</div>
                         </div>
                         <div class="mb-3">
                             <label for="userFuncionario" class="form-label">Funcionário *</label>
@@ -973,14 +980,14 @@ require_once __DIR__ . '/../../includes/header.php';
                             <th>Código</th>
                             <th>Status</th>
                             <th>Criado em</th>
-                            <th>Conta vinculada</th>
+                            <?php if (!$isRhUser): ?><th>Conta vinculada</th><?php endif; ?>
                             <th>Ações</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($funcionarios)): ?>
                         <tr>
-                            <td colspan="<?= $hasFuncionarioSalaryColumn ? 9 : 8 ?>" class="text-center text-muted">Nenhum funcionário encontrado.</td>
+                            <td colspan="<?= $hasFuncionarioSalaryColumn ? ($isRhUser ? 8 : 9) : ($isRhUser ? 7 : 8) ?>" class="text-center text-muted">Nenhum funcionário encontrado.</td>
                         </tr>
                         <?php endif; ?>
                         <?php foreach ($funcionarios as $funcionario): ?>
@@ -998,6 +1005,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                 </span>
                             </td>
                             <td><?= date('d/m/Y', strtotime($funcionario['created_at'])) ?></td>
+                            <?php if (!$isRhUser): ?>
                             <td>
                                 <?php if ($hasFuncionarioTable && $hasUsuarioFuncionarioColumn): ?>
                                 <form method="POST" class="d-flex gap-1">
@@ -1024,6 +1032,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     <span class="text-muted small">Migração pendente</span>
                                     <?php endif; ?>
                             </td>
+                            <?php endif; ?>
                             <td>
                                 <button
                                     type="button"

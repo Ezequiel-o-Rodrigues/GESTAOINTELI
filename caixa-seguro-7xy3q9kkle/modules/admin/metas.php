@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../includes/permissions.php';
-requireModuleAccess('admin');
+requireModuleAccess('rh');
 require_once PathConfig::config('database.php');
 require_once __DIR__ . '/../../includes/functions.php';
 
@@ -50,7 +50,7 @@ function metasValidDate(string $date): bool
 
 function metasRedirect(string $tab, string $message): void
 {
-    $url = PathConfig::modules('admin/metas.php?aba=' . rawurlencode($tab) . '&resultado=' . rawurlencode($message));
+    $url = PathConfig::modules('rh/metas.php?aba=' . rawurlencode($tab) . '&resultado=' . rawurlencode($message));
     header('Location: ' . $url);
     exit;
 }
@@ -84,7 +84,11 @@ if (!isset($_SESSION['csrf_admin_metas'])) {
 }
 
 $tab = (string) ($_GET['aba'] ?? 'metas');
-if (!in_array($tab, ['metas', 'pagamentos', 'comissoes'], true)) {
+if ($tab === 'pagamentos') {
+    header('Location: ' . PathConfig::modules('rh/pagamentos.php'));
+    exit;
+}
+if (!in_array($tab, ['metas', 'comissoes'], true)) {
     $tab = 'metas';
 }
 $errorMessage = '';
@@ -188,86 +192,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             metasRedirect('metas', 'meta_cancelada');
         }
 
-        if ($action === 'save_payment') {
-            if (!$hasFinanceTables || !$hasEmployees) {
-                throw new InvalidArgumentException('Execute a migração de metas e pagamentos e confirme o cadastro de funcionários antes de registrar pagamentos.');
-            }
-
-            $employeeId = filter_var($_POST['funcionario_id'] ?? null, FILTER_VALIDATE_INT);
-            $type = (string) ($_POST['tipo'] ?? '');
-            $amount = (string) ($_POST['valor'] ?? '');
-            $paidOn = (string) ($_POST['data_pagamento'] ?? '');
-            $periodStart = (string) ($_POST['periodo_inicio'] ?? '');
-            $periodEnd = (string) ($_POST['periodo_fim'] ?? '');
-            $description = trim((string) ($_POST['descricao'] ?? ''));
-
-            if ($employeeId === false || $employeeId < 1) {
-                throw new InvalidArgumentException('Selecione um funcionário válido.');
-            }
-            if (!in_array($type, ['salario', 'adiantamento', 'outro'], true)) {
-                throw new InvalidArgumentException('Selecione um tipo de pagamento válido.');
-            }
-            if (!is_numeric($amount) || (float) $amount <= 0 || (float) $amount > 9999999999.99) {
-                throw new InvalidArgumentException('Informe um valor de pagamento válido e maior que zero.');
-            }
-            if (!metasValidDate($paidOn) || !metasValidDate($periodStart) || !metasValidDate($periodEnd) || $periodEnd < $periodStart) {
-                throw new InvalidArgumentException('Informe datas válidas para o pagamento e para o período de referência.');
-            }
-            if ($description === '' || strlen($description) > 255) {
-                throw new InvalidArgumentException('Informe uma descrição com até 255 caracteres.');
-            }
-
-            $stmt = $db->prepare('SELECT nome FROM funcionarios WHERE id = ? AND ativo = 1');
-            $stmt->execute([$employeeId]);
-            $employeeName = $stmt->fetchColumn();
-            if ($employeeName === false) {
-                throw new InvalidArgumentException('O funcionário selecionado não está ativo ou não foi encontrado.');
-            }
-
-            $stmt = $db->prepare(
-                "INSERT INTO pagamentos_funcionarios
-                    (funcionario_id, funcionario_nome_snapshot, tipo, periodo_inicio, periodo_fim,
-                     data_pagamento, valor, descricao, status, registrado_por_usuario_id)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pago', ?)"
-            );
-            $stmt->execute([
-                $employeeId,
-                $employeeName,
-                $type,
-                $periodStart,
-                $periodEnd,
-                $paidOn,
-                round((float) $amount, 2),
-                $description,
-                (int) $_SESSION['usuario_id']
-            ]);
-            metasRedirect('pagamentos', 'pagamento_registrado');
-        }
-
-        if ($action === 'cancel_payment') {
-            if (!$hasFinanceTables) {
-                throw new InvalidArgumentException('Execute a migração de metas e pagamentos antes de alterar pagamentos.');
-            }
-            $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
-            if ($id === false || $id < 1) {
-                throw new InvalidArgumentException('Pagamento inválido.');
-            }
-            $stmt = $db->prepare(
-                "UPDATE pagamentos_funcionarios
-                 SET status = 'cancelado', cancelado_em = NOW(), cancelado_por_usuario_id = ?
-                 WHERE id = ? AND status = 'pago'"
-            );
-            $stmt->execute([(int) $_SESSION['usuario_id'], $id]);
-            if ($stmt->rowCount() !== 1) {
-                throw new InvalidArgumentException('O pagamento não foi encontrado ou já foi cancelado.');
-            }
-            metasRedirect('pagamentos', 'pagamento_cancelado');
-        }
-
         throw new InvalidArgumentException('A operação solicitada não é válida.');
     } catch (InvalidArgumentException $exception) {
         $errorMessage = $exception->getMessage();
-        $tab = in_array((string) ($_POST['tab'] ?? ''), ['metas', 'pagamentos', 'comissoes'], true)
+        $tab = in_array((string) ($_POST['tab'] ?? ''), ['metas', 'comissoes'], true)
             ? (string) $_POST['tab']
             : $tab;
     } catch (PDOException $exception) {
@@ -349,29 +277,6 @@ if ($goalRows && $hasSalesSchema && $hasGoalScope) {
         }
         $rankingStatement->execute([$goal['data_inicio'], $goal['data_fim']]);
         $rankingsByGoal[(int) $goal['id']] = $rankingStatement->fetchAll(PDO::FETCH_ASSOC);
-    }
-}
-
-$paymentRows = [];
-$paymentsTotal = 0.0;
-if ($tab === 'pagamentos' && $hasFinanceTables) {
-    $sql = 'SELECT id, funcionario_nome_snapshot, tipo, periodo_inicio, periodo_fim,
-                   data_pagamento, valor, descricao, status
-            FROM pagamentos_funcionarios
-            WHERE data_pagamento BETWEEN ? AND ?';
-    $params = [$startDate, $endDate];
-    if ($employeeFilter !== '') {
-        $sql .= ' AND funcionario_id = ?';
-        $params[] = (int) $employeeFilter;
-    }
-    $sql .= ' ORDER BY data_pagamento DESC, id DESC';
-    $stmt = $db->prepare($sql);
-    $stmt->execute($params);
-    $paymentRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    foreach ($paymentRows as $payment) {
-        if ($payment['status'] === 'pago') {
-            $paymentsTotal += (float) $payment['valor'];
-        }
     }
 }
 
@@ -493,31 +398,6 @@ if ($tab === 'comissoes' && $hasCommissionSchema) {
     }
 }
 
-if (isset($_GET['export']) && $tab === 'pagamentos' && $hasFinanceTables) {
-    $output = fopen('php://output', 'wb');
-    if ($output === false) {
-        throw new RuntimeException('Não foi possível gerar a planilha de pagamentos.');
-    }
-    header('Content-Type: text/csv; charset=UTF-8');
-    header('Content-Disposition: attachment; filename="pagamentos-funcionarios-' . $startDate . '-a-' . $endDate . '.csv"');
-    fwrite($output, "\xEF\xBB\xBF");
-    fputcsv($output, ['Funcionário', 'Tipo', 'Período inicial', 'Período final', 'Data do pagamento', 'Valor', 'Descrição', 'Situação'], ';', '"', '\\');
-    foreach ($paymentRows as $payment) {
-        fputcsv($output, [
-            metasCsvText($payment['funcionario_nome_snapshot']),
-            $payment['tipo'],
-            $payment['periodo_inicio'],
-            $payment['periodo_fim'],
-            $payment['data_pagamento'],
-            number_format((float) $payment['valor'], 2, ',', '.'),
-            metasCsvText($payment['descricao']),
-            $payment['status']
-        ], ';', '"', '\\');
-    }
-    fclose($output);
-    exit;
-}
-
 if (isset($_GET['export']) && $tab === 'comissoes'
     && $hasCommissionSchema && $hasEmployeeSalary && $hasGoalScope) {
     $output = fopen('php://output', 'wb');
@@ -554,39 +434,34 @@ $resultMessages = [
     'meta_criada' => 'Meta cadastrada com sucesso.',
     'meta_garcons_criada' => 'Meta aplicada a todos os garçons ativos com sucesso.',
     'meta_cancelada' => 'Meta cancelada.',
-    'pagamento_registrado' => 'Pagamento registrado com sucesso.',
-    'pagamento_cancelado' => 'Pagamento cancelado.'
 ];
-$tituloPagina = 'Metas e pagamentos | Administração';
+$tituloPagina = 'Metas e comissões | Recursos Humanos';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="container py-4">
     <header class="admin-view-heading">
         <div>
-            <a class="admin-back-link" href="<?= metasEscape(PathConfig::modules('admin/')) ?>">
-                <i class="bi bi-arrow-left" aria-hidden="true"></i> Administração
+            <a class="admin-back-link" href="<?= metasEscape(PathConfig::modules('rh/')) ?>">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i> Recursos Humanos
             </a>
             <p class="dashboard-eyebrow">GESTÃO DA EQUIPE</p>
-            <h1>Metas e pagamentos</h1>
-            <p>Defina objetivos de vendas, acompanhe os valores já registrados e controle pagamentos da equipe.</p>
+            <h1>Metas e comissões</h1>
+            <p>Defina objetivos de vendas e acompanhe valores de comissão e gorjetas registrados.</p>
         </div>
     </header>
     <nav class="admin-section-nav" aria-label="Seções de administração">
-        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/usuarios.php')) ?>">
-            <i class="bi bi-people" aria-hidden="true"></i> Usuários
-        </a>
-        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/taxa-servico.php')) ?>">
+        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('rh/taxa-servico.php')) ?>">
             <i class="bi bi-cash-coin" aria-hidden="true"></i> Taxa de serviço
         </a>
-        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/funcionarios.php')) ?>">
+        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('rh/funcionarios.php')) ?>">
             <i class="bi bi-person-lines-fill" aria-hidden="true"></i> Funcionários
         </a>
-        <a class="admin-section-link is-active" href="<?= metasEscape(PathConfig::modules('admin/metas.php')) ?>" aria-current="page">
-            <i class="bi bi-trophy" aria-hidden="true"></i> Metas e pagamentos
+        <a class="admin-section-link is-active" href="<?= metasEscape(PathConfig::modules('rh/metas.php')) ?>" aria-current="page">
+            <i class="bi bi-trophy" aria-hidden="true"></i> Metas e comissões
         </a>
-        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/mapa-mesas.php')) ?>">
-            <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Mapeamento de mesas
+        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('rh/pagamentos.php')) ?>">
+            <i class="bi bi-cash-stack" aria-hidden="true"></i> Folha mensal
         </a>
     </nav>
 
@@ -616,10 +491,10 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     <?php endif; ?>
 
-    <nav class="nav nav-pills mb-4" aria-label="Seções de metas e pagamentos">
-        <a class="nav-link<?= $tab === 'metas' ? ' active' : '' ?>" href="<?= metasEscape(PathConfig::modules('admin/metas.php?aba=metas')) ?>">Metas</a>
-        <a class="nav-link<?= $tab === 'pagamentos' ? ' active' : '' ?>" href="<?= metasEscape(PathConfig::modules('admin/metas.php?aba=pagamentos')) ?>">Pagamentos</a>
-        <a class="nav-link<?= $tab === 'comissoes' ? ' active' : '' ?>" href="<?= metasEscape(PathConfig::modules('admin/metas.php?aba=comissoes')) ?>">Comissões e gorjetas</a>
+    <nav class="nav nav-pills mb-4" aria-label="Seções de Recursos Humanos">
+        <a class="nav-link<?= $tab === 'metas' ? ' active' : '' ?>" href="<?= metasEscape(PathConfig::modules('rh/metas.php?aba=metas')) ?>">Metas</a>
+        <a class="nav-link<?= $tab === 'comissoes' ? ' active' : '' ?>" href="<?= metasEscape(PathConfig::modules('rh/metas.php?aba=comissoes')) ?>">Comissões e gorjetas</a>
+        <a class="nav-link" href="<?= metasEscape(PathConfig::modules('rh/pagamentos.php')) ?>">Folha mensal</a>
     </nav>
 
     <?php if ($tab === 'metas'): ?>
@@ -629,7 +504,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <section class="card shadow-sm mb-4">
             <div class="card-body">
                 <h2 class="h5 card-title">Criar meta de vendas</h2>
-                <p class="text-muted">As metas são baseadas em vendas, sem taxa de serviço. Você pode criar uma meta para todos os garçons de uma vez; nesse caso, o valor-alvo e a bonificação valem individualmente para cada garçom, e o ranking é calculado pelas vendas atribuídas no período. A bonificação atingida deve ser registrada manualmente na aba Pagamentos.</p>
+                <p class="text-muted">As metas são baseadas em vendas, sem taxa de serviço. Você pode criar uma meta para todos os garçons de uma vez; nesse caso, o valor-alvo e a bonificação valem individualmente para cada garçom. Bonificações atingidas entram automaticamente na folha do mês em que a meta termina.</p>
                 <form method="post" class="row g-3">
                     <input type="hidden" name="csrf_token" value="<?= metasEscape($_SESSION['csrf_admin_metas']) ?>">
                     <input type="hidden" name="action" value="save_goal">
@@ -799,115 +674,6 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
             </div>
         </section>
-    <?php elseif ($tab === 'pagamentos'): ?>
-        <section class="card shadow-sm mb-4">
-            <div class="card-body">
-                <h2 class="h5 card-title">Registrar pagamento realizado</h2>
-                <p class="text-muted">Cada lançamento registra um pagamento já efetuado, como salário, adiantamento ou outro valor. Não calcula folha nem altera comissões.</p>
-                <form method="post" class="row g-3">
-                    <input type="hidden" name="csrf_token" value="<?= metasEscape($_SESSION['csrf_admin_metas']) ?>">
-                    <input type="hidden" name="action" value="save_payment">
-                    <input type="hidden" name="tab" value="pagamentos">
-                    <div class="col-md-4">
-                        <label class="form-label" for="payment-employee">Funcionário</label>
-                        <select class="form-select" id="payment-employee" name="funcionario_id" required>
-                            <option value="">Selecione</option>
-                            <?php foreach ($employees as $employee): ?>
-                                <option value="<?= (int) $employee['id'] ?>"><?= metasEscape($employee['nome']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label" for="payment-type">Tipo</label>
-                        <select class="form-select" id="payment-type" name="tipo" required>
-                            <option value="salario">Salário</option>
-                            <option value="adiantamento">Adiantamento</option>
-                            <option value="outro">Outro</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label" for="payment-value">Valor (R$)</label>
-                        <input class="form-control" id="payment-value" name="valor" type="number" min="0.01" step="0.01" required>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label" for="payment-date">Data do pagamento</label>
-                        <input class="form-control" id="payment-date" name="data_pagamento" type="date" value="<?= date('Y-m-d') ?>" required>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label" for="payment-start">Início do período</label>
-                        <input class="form-control" id="payment-start" name="periodo_inicio" type="date" required>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label" for="payment-end">Fim do período</label>
-                        <input class="form-control" id="payment-end" name="periodo_fim" type="date" required>
-                    </div>
-                    <div class="col-md-8">
-                        <label class="form-label" for="payment-description">Descrição</label>
-                        <input class="form-control" id="payment-description" name="descricao" maxlength="255" required>
-                    </div>
-                    <div class="col-12">
-                        <button class="btn btn-primary" type="submit">Registrar pagamento</button>
-                    </div>
-                </form>
-            </div>
-        </section>
-
-        <section class="card shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <h2 class="h5 card-title mb-0">Planilha de pagamentos</h2>
-                    <a class="btn btn-outline-success btn-sm" href="<?= metasEscape(PathConfig::modules('admin/metas.php?aba=pagamentos&export=csv&inicio=' . rawurlencode($startDate) . '&fim=' . rawurlencode($endDate) . '&funcionario=' . rawurlencode($employeeFilter))) ?>">Exportar CSV</a>
-                </div>
-                <form method="get" class="row g-3 my-2">
-                    <input type="hidden" name="aba" value="pagamentos">
-                    <div class="col-md-3"><label class="form-label" for="payment-filter-start">Pagamento de</label><input class="form-control" id="payment-filter-start" name="inicio" type="date" value="<?= metasEscape($startDate) ?>" required></div>
-                    <div class="col-md-3"><label class="form-label" for="payment-filter-end">Pagamento até</label><input class="form-control" id="payment-filter-end" name="fim" type="date" value="<?= metasEscape($endDate) ?>" required></div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="payment-filter-employee">Funcionário</label>
-                        <select class="form-select" id="payment-filter-employee" name="funcionario">
-                            <option value="">Todos</option>
-                            <?php foreach ($employees as $employee): ?>
-                                <option value="<?= (int) $employee['id'] ?>"<?= $employeeFilter === (string) $employee['id'] ? ' selected' : '' ?>><?= metasEscape($employee['nome']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-md-2 d-flex align-items-end"><button class="btn btn-secondary" type="submit">Filtrar</button></div>
-                </form>
-                <p class="fw-semibold">Total pago no período: R$ <?= number_format($paymentsTotal, 2, ',', '.') ?></p>
-                <div class="table-responsive">
-                    <table class="table table-striped align-middle">
-                        <thead><tr><th>Data</th><th>Funcionário</th><th>Tipo</th><th>Período de referência</th><th>Descrição</th><th>Valor</th><th>Situação</th><th></th></tr></thead>
-                        <tbody>
-                        <?php if (!$paymentRows): ?>
-                            <tr><td colspan="8" class="text-center text-muted">Nenhum pagamento neste período.</td></tr>
-                        <?php endif; ?>
-                        <?php foreach ($paymentRows as $payment): ?>
-                            <tr>
-                                <td><?= date('d/m/Y', strtotime($payment['data_pagamento'])) ?></td>
-                                <td><?= metasEscape($payment['funcionario_nome_snapshot']) ?></td>
-                                <td><?= metasEscape(ucfirst($payment['tipo'])) ?></td>
-                                <td><?= date('d/m/Y', strtotime($payment['periodo_inicio'])) ?> a <?= date('d/m/Y', strtotime($payment['periodo_fim'])) ?></td>
-                                <td><?= metasEscape($payment['descricao']) ?></td>
-                                <td>R$ <?= number_format((float) $payment['valor'], 2, ',', '.') ?></td>
-                                <td><span class="badge text-bg-<?= $payment['status'] === 'pago' ? 'success' : 'secondary' ?>"><?= metasEscape(ucfirst($payment['status'])) ?></span></td>
-                                <td>
-                                    <?php if ($payment['status'] === 'pago'): ?>
-                                        <form method="post" onsubmit="return confirm('Cancelar este registro de pagamento?')">
-                                            <input type="hidden" name="csrf_token" value="<?= metasEscape($_SESSION['csrf_admin_metas']) ?>">
-                                            <input type="hidden" name="action" value="cancel_payment">
-                                            <input type="hidden" name="tab" value="pagamentos">
-                                            <input type="hidden" name="id" value="<?= (int) $payment['id'] ?>">
-                                            <button class="btn btn-sm btn-outline-danger" type="submit">Cancelar</button>
-                                        </form>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
     <?php else: ?>
         <?php if (!$hasCommissionSchema): ?>
             <div class="alert alert-warning" role="alert">
@@ -932,7 +698,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         <p class="text-muted mb-0">Exibe o salário base mensal, os valores registrados no período e as bonificações de metas ativas atingidas com término no período selecionado.</p>
                     </div>
                     <?php if ($hasCommissionSchema && $hasEmployeeSalary && $hasGoalScope): ?>
-                        <a class="btn btn-outline-success btn-sm" href="<?= metasEscape(PathConfig::modules('admin/metas.php?aba=comissoes&export=csv&inicio=' . rawurlencode($startDate) . '&fim=' . rawurlencode($endDate) . '&funcionario=' . rawurlencode($employeeFilter))) ?>">Exportar CSV</a>
+                        <a class="btn btn-outline-success btn-sm" href="<?= metasEscape(PathConfig::modules('rh/metas.php?aba=comissoes&export=csv&inicio=' . rawurlencode($startDate) . '&fim=' . rawurlencode($endDate) . '&funcionario=' . rawurlencode($employeeFilter))) ?>">Exportar CSV</a>
                     <?php endif; ?>
                 </div>
                 <form method="get" class="row g-3 my-2">

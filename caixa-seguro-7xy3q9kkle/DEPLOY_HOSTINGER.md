@@ -162,9 +162,9 @@ depois de `migracao_normalizacao_funcionarios.sql`. O módulo registra metas
 gerais ou por funcionário, incluindo uma meta individual aplicada de uma vez a
 todos os garçons ativos. O ranking dessa meta é calculado pelas vendas fechadas
 atribuídas a cada garçom, sem incluir taxa de serviço; uma bonificação opcional
-fica marcada como atingida quando o funcionário alcança o valor-alvo, mas o
-pagamento deve ser registrado manualmente. O módulo também registra pagamentos
-manuais já efetuados e exporta relatórios em CSV. Comissões e gorjetas são
+fica marcada como atingida quando o funcionário alcança o valor-alvo e entra
+na folha mensal do RH. O relatório de remuneração pode ser exportado em CSV.
+Comissões e gorjetas são
 consultadas dos valores já registrados, sem recalcular percentuais. Se a tabela
 de metas já existir, execute essa migração novamente para adicionar o escopo e
 a bonificação e o salário base obrigatório dos funcionários, preservando os
@@ -172,6 +172,26 @@ dados existentes. Funcionários cadastrados antes da migração recebem salário
 base de R$ 0,00; informe o valor correto em cada cadastro. O relatório de
 comissões soma o salário base mensal, as comissões/gorjetas e as bonificações
 de metas ativas atingidas que terminam no período selecionado.
+
+Para separar as rotinas de pessoas das configurações do software, execute
+`migracao_modulo_rh.sql` depois de `migracao_modulo_garcom.sql` e
+`migracao_metas_pagamentos_funcionarios.sql`. A migração libera o perfil
+`rh` e cria as tabelas para folhas mensais e seus descontos. Cadastre a conta
+com perfil Recursos Humanos na Administração; esse perfil acessa somente o
+módulo RH e a Ajuda. O RH reúne cadastro de funcionários, metas, taxa de
+serviço e folha mensal.
+
+A folha é atualizada quando aberta ou atualizada pelo RH enquanto estiver em
+aberto. Selecione um mês-calendário e todos os funcionários ou um funcionário
+para um acerto individual. O salário base é considerado integral no mês; o
+demonstrativo discrimina comissão por item, cada tipo de gorjeta, bonificações
+de metas ativas atingidas e descontos informados manualmente pelo RH. O sistema
+não calcula INSS nem outras alíquotas legais. A confirmação de pagamento pode
+ser individual ou para todos os funcionários e arquiva os valores, que deixam
+de ser recalculados. Descontos podem ser removidos enquanto a folha estiver
+aberta. As folhas arquivadas e os descontos ficam preservados no banco.
+Registros de pagamentos manuais feitos antes do módulo RH continuam na tabela
+legada `pagamentos_funcionarios` e não são convertidos automaticamente em folhas.
 
 ## Migrações do cardápio integrado
 

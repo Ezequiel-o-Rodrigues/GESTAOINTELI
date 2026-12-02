@@ -9,7 +9,8 @@ function currentUserRole() {
 function canAccessModule($module) {
     $role = currentUserRole();
     $permissions = [
-        'admin' => ['admin', 'caixa', 'estoque', 'relatorios', 'ajuda'],
+        'admin' => ['admin', 'rh', 'caixa', 'estoque', 'relatorios', 'ajuda'],
+        'rh' => ['rh', 'ajuda'],
         'caixa' => ['caixa', 'relatorios', 'ajuda'],
         'estoque' => ['estoque', 'relatorios', 'ajuda'],
         'garcom' => ['garcom', 'ajuda'],
