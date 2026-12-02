@@ -1,0 +1,120 @@
+.admin-home.dashboard-page {
+    padding: 16px 4px 40px;
+}
+
+.admin-home .dashboard-welcome {
+    margin-bottom: 22px;
+}
+
+.admin-view-heading {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+.admin-view-heading h1 {
+    margin: 4px 0 6px;
+    color: #172033;
+    font-size: clamp(1.6rem, 3vw, 2rem);
+    font-weight: 750;
+}
+
+.admin-view-heading p:last-child {
+    margin: 0;
+    color: #64748b;
+}
+
+.admin-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 16px;
+    color: #c2410c;
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.admin-back-link:hover {
+    color: #9a3412;
+    text-decoration: underline;
+}
+
+.admin-section-nav {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 24px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+}
+
+.admin-section-link {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 13px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #fff;
+    color: #475569;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.admin-section-link:hover,
+.admin-section-link.is-active {
+    border-color: #fb923c;
+    background: #fff7ed;
+    color: #c2410c;
+}
+
+html.dark-theme .admin-home .dashboard-welcome h1,
+html.dark-theme .admin-view-heading h1 {
+    color: #f8fafc;
+}
+
+html.dark-theme .admin-home .dashboard-welcome p:last-child,
+html.dark-theme .admin-view-heading p:last-child {
+    color: #a7b3c5;
+}
+
+html.dark-theme .admin-home .module-card {
+    border-color: #334155;
+    background: #172033;
+    color: #e2e8f0;
+}
+
+html.dark-theme .admin-home .module-card:hover {
+    border-color: var(--module-accent);
+    color: #f8fafc;
+}
+
+html.dark-theme .admin-home .module-card p {
+    color: #a7b3c5;
+}
+
+html.dark-theme .admin-section-link {
+    border-color: #334155;
+    background: #172033;
+    color: #cbd5e1;
+}
+
+html.dark-theme .admin-section-link:hover,
+html.dark-theme .admin-section-link.is-active {
+    border-color: #fb923c;
+    background: #3b241b;
+    color: #fdba74;
+}
+
+@media (max-width: 560px) {
+    .admin-home.dashboard-page {
+        padding: 20px 0 32px;
+    }
+
+    .admin-section-nav {
+        margin-right: -4px;
+    }
+}

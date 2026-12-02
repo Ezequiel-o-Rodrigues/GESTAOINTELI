@@ -8,10 +8,8 @@ function openUserModal(user) {
     const userSenha = document.getElementById('userSenha');
     const userPerfil = document.getElementById('userPerfil');
     const userAtivo = document.getElementById('userAtivo');
-    const userParticipaRateioGlobal = document.getElementById('userParticipaRateioGlobal');
-    const userParticipaRateioEquipe = document.getElementById('userParticipaRateioEquipe');
 
-    if (!modalEl || !userId || !userNome || !userEmail || !userSenha || !userPerfil || !userAtivo || !userParticipaRateioGlobal || !userParticipaRateioEquipe) {
+    if (!modalEl || !userId || !userNome || !userEmail || !userSenha || !userPerfil || !userAtivo) {
         console.error('Não foi possível abrir o formulário: os campos de usuário estão indisponíveis.');
         return;
     }
@@ -23,8 +21,6 @@ function openUserModal(user) {
         userSenha.value = '';
         userPerfil.value = 'caixa';
         userAtivo.checked = true;
-        userParticipaRateioGlobal.checked = false;
-        userParticipaRateioEquipe.checked = false;
     } else {
         userId.value = user.id || '';
         userNome.value = user.nome || '';
@@ -32,8 +28,6 @@ function openUserModal(user) {
         userSenha.value = '';
         userPerfil.value = user.perfil || 'caixa';
         userAtivo.checked = !!user.ativo;
-        userParticipaRateioGlobal.checked = !!user.participaRateioGlobal;
-        userParticipaRateioEquipe.checked = !!user.participaRateioEquipe;
     }
 
     userSenha.required = !userId.value;
@@ -76,9 +70,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 nome: this.dataset.nome,
                 email: this.dataset.email,
                 perfil: this.dataset.perfil,
-                ativo: this.dataset.ativo === '1',
-                participaRateioGlobal: this.dataset.participaRateioGlobal === '1',
-                participaRateioEquipe: this.dataset.participaRateioEquipe === '1'
+                ativo: this.dataset.ativo === '1'
             });
         });
     });

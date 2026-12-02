@@ -535,6 +535,7 @@ if (window.garcomConfig && window.garcomConfig.usarMapaMesas) {
                     return;
                 }
                 cleanup();
+                nomeDialog.hidden = true;
                 abrirComandaMesa(mesa, nome);
             }
             function cancelar() { cleanup(); nomeDialog.hidden = true; }

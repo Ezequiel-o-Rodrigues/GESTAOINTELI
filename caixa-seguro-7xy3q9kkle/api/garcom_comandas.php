@@ -84,13 +84,14 @@ try {
 
     $stmt = $db->prepare(
         "INSERT INTO comandas
-            (garcom_usuario_id, usuario_abertura_id, titular_usuario_id, turno_caixa_id,
+            (garcom_usuario_id, usuario_abertura_id, usuario_abertura_perfil_snapshot, titular_usuario_id, turno_caixa_id,
              cliente_nome, mesa_numero, status, valor_total, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'aberta', 0, NOW(), NOW())"
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'aberta', 0, NOW(), NOW())"
     );
     $stmt->execute([
         $usuario['id'],
         $usuario['id'],
+        $usuario['perfil'],
         $usuario['id'],
         $turno === null ? null : (int) $turno['id'],
         $clienteNome === '' ? null : $clienteNome,

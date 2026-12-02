@@ -219,3 +219,81 @@
 
 .le-mesa-num    { font-size: 0.85rem; font-weight: 800; }
 .le-mesa-status { font-size: 0.62rem; font-weight: 400; opacity: 0.75; }
+
+html.dark-theme .le-toolbar {
+    border-color: #334155;
+    background: #0f172a;
+}
+
+html.dark-theme .layout-tab,
+html.dark-theme .le-zoom-btn,
+html.dark-theme .le-color-label {
+    border-color: #475569;
+    background: #172033;
+    color: #cbd5e1;
+}
+
+html.dark-theme .layout-tab:hover,
+html.dark-theme .le-zoom-btn:hover,
+html.dark-theme .le-tool-btn:hover {
+    background: #263449;
+    color: #fff;
+}
+
+html.dark-theme .layout-tab--active {
+    border-color: #ea580c;
+    background: #ea580c;
+    color: #fff;
+}
+
+html.dark-theme .le-tool-group,
+html.dark-theme .le-canvas-wrap {
+    border-color: #334155;
+}
+
+html.dark-theme .le-canvas-wrap {
+    background: #0f172a;
+}
+
+html.dark-theme .le-grid {
+    background-image:
+        linear-gradient(to right, #263449 1px, transparent 1px),
+        linear-gradient(to bottom, #263449 1px, transparent 1px);
+}
+
+html.dark-theme .le-tool-btn {
+    color: #cbd5e1;
+}
+
+html.dark-theme .le-tool--active {
+    border-color: #ea580c;
+    background: #3b241b;
+    color: #fdba74;
+}
+
+html.dark-theme .layout-status--info {
+    color: #cbd5e1;
+}
+
+html.dark-theme .layout-status--success {
+    background: #17352b;
+    color: #bbf7d0;
+}
+
+html.dark-theme .layout-status--error {
+    background: #3b2028;
+    color: #fecaca;
+}
+
+html.dark-theme .le-mesa {
+    background: #172033;
+}
+
+html.dark-theme .le-mesa--livre {
+    color: #86efac;
+}
+
+html.dark-theme .le-mesa--ocupada {
+    background: #3b2028;
+    color: #fecaca;
+}

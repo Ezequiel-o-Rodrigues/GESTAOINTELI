@@ -115,28 +115,35 @@ body.cash-register .dashboard-brand-subtitle {
 }
 
 .cash-theme-toggle {
-    display: inline-flex;
-    min-height: 40px;
+    position: fixed;
+    z-index: 1050;
+    right: 18px;
+    bottom: 18px;
+    display: inline-grid;
+    width: 42px;
+    height: 42px;
+    min-height: 42px;
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 0 12px;
+    padding: 0;
     border: 1px solid rgba(203, 213, 225, 0.3);
-    border-radius: 9px;
-    background: transparent;
+    border-radius: 50%;
+    background: #172033;
     color: #e2e8f0;
     cursor: pointer;
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
     transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.cash-theme-toggle span {
+    display: none;
 }
 
 .cash-theme-toggle:hover,
 .cash-theme-toggle:focus-visible {
     border-color: rgba(251, 146, 60, 0.75);
-    background: rgba(255, 255, 255, 0.08);
+    background: #263449;
     color: #fff;
 }
 
@@ -894,8 +901,11 @@ body.cash-register .btn-garcom:focus-visible {
     }
 
     .cash-theme-toggle {
-        width: 38px;
-        min-height: 38px;
+        right: 12px;
+        bottom: 12px;
+        width: 40px;
+        height: 40px;
+        min-height: 40px;
         padding: 0;
         font-size: 0;
     }
@@ -1140,4 +1150,22 @@ body.cash-register.dark-theme .cash-modal-actions {
 
 body.cash-register.dark-theme .cash-modal-card {
     box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
+body.cash-register.dark-theme .mesas-map-panel .mapa-canvas-caixa {
+    border-color: #334155;
+    background: #0f172a;
+}
+
+body.cash-register.dark-theme .mesa-btn-caixa {
+    background: #172033;
+}
+
+body.cash-register.dark-theme .mesa-btn-caixa.livre {
+    color: #86efac;
+}
+
+body.cash-register.dark-theme .mesa-btn-caixa.ocupada {
+    background: #3b2028;
+    color: #fecaca;
 }

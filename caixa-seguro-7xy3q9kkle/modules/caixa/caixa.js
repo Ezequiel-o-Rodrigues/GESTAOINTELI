@@ -395,7 +395,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             
             const data = await response.json();
             
-            if (response.ok && data.success && Number(data.comanda_id) > 0) {
+            if (response.ok && data.success) {
                 await this.carregarItensComanda();
                 if (window.comandasAbertasUI) window.comandasAbertasUI.load();
                 this.mostrarToast('Item adicionado à comanda', 'success');

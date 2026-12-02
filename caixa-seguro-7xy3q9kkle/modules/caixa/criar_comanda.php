@@ -67,15 +67,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $query = "INSERT INTO comandas
-                      (garcom_id, garcom_usuario_id, usuario_abertura_id, titular_usuario_id,
+                      (garcom_id, garcom_usuario_id, usuario_abertura_id, usuario_abertura_perfil_snapshot, titular_usuario_id,
                        turno_caixa_id, status, valor_total, created_at, updated_at)
                   VALUES
-                      (:garcom_id, :garcom_usuario_id, :usuario_abertura_id, :titular_usuario_id,
+                      (:garcom_id, :garcom_usuario_id, :usuario_abertura_id, :usuario_abertura_perfil_snapshot, :titular_usuario_id,
                        :turno_caixa_id, 'aberta', 0.00, NOW(), NOW())";
         $stmt = $db->prepare($query);
         $stmt->bindParam(':garcom_id', $garcom['id']);
         $stmt->bindValue(':garcom_usuario_id', $usuarioTitular['id'], PDO::PARAM_INT);
         $stmt->bindValue(':usuario_abertura_id', $usuarioAbertura['id'], PDO::PARAM_INT);
+        $stmt->bindValue(':usuario_abertura_perfil_snapshot', $usuarioAbertura['perfil']);
         $stmt->bindValue(':titular_usuario_id', $usuarioTitular['id'], PDO::PARAM_INT);
         $stmt->bindValue(':turno_caixa_id', $turno === null ? null : (int) $turno['id'], $turno === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->execute();

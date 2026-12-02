@@ -562,7 +562,7 @@ try {
 <body class="cash-register">
     <script>
         try {
-            if (localStorage.getItem('cash-register-theme') === 'dark') {
+            if ((localStorage.getItem('site-theme') || localStorage.getItem('cash-register-theme')) === 'dark') {
                 document.body.classList.add('dark-theme');
             }
         } catch (error) {
@@ -635,6 +635,22 @@ try {
             <p class="open-orders-empty">Selecione uma mesa livre para abrir uma comanda. Se estiver ocupada, abra a comanda existente.</p>
             <div class="mapa-canvas-caixa" id="mapaCanvasCaixa" aria-live="polite"></div>
         </aside>
+        <?php endif; ?>
+
+        <?php if ($usar_mapa_mesas_caixa): ?>
+        <div id="mesaNomeCaixaDialog" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="mesaNomeCaixaTitle" aria-hidden="true" style="display: none;">
+            <form id="mesaNomeCaixaForm" class="cash-modal-card">
+                <h2 id="mesaNomeCaixaTitle" class="cash-modal-title"><i class="bi bi-person" aria-hidden="true"></i> Identificar comanda</h2>
+                <p class="cash-modal-description">Informe o nome do cliente para abrir a comanda nesta mesa.</p>
+                <label for="mesaNomeCaixaInput" class="form-label">Nome do cliente</label>
+                <input id="mesaNomeCaixaInput" class="form-control" name="cliente_nome" type="text" maxlength="120" autocomplete="name" required placeholder="Ex.: João">
+                <p id="mesaNomeCaixaErro" role="alert" style="color:#dc2626" hidden></p>
+                <div class="cash-modal-actions" style="gap:8px">
+                    <button id="mesaNomeCaixaCancelar" type="button" class="cash-button cash-button--secondary">Cancelar</button>
+                    <button id="mesaNomeCaixaConfirmar" type="submit" class="cash-button cash-button--primary">Abrir comanda</button>
+                </div>
+            </form>
+        </div>
         <?php endif; ?>
 
         <div class="botoes-comanda">
@@ -1064,6 +1080,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     <?php if (!empty($usar_mapa_mesas_caixa)): ?>
     <style>
+        #mesaNomeCaixaDialog { z-index: 1100; }
         .mesas-map-panel { width: min(760px, 100vw); }
         .mesas-map-actions { display: flex; gap: 8px; }
         .mesas-map-panel .mapa-canvas-caixa { position: relative; flex: 1; width: 100%; min-width: 0; min-height: 300px; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 6px; overflow: auto; }
@@ -1086,6 +1103,14 @@ document.addEventListener('DOMContentLoaded', function() {
         const refresh = document.getElementById('refresh-mesas-map');
         const cfg = window.appConfig;
         if (!canvas || !panel || !backdrop || !toggle || !close || !refresh) return;
+        const nameDialog = document.getElementById('mesaNomeCaixaDialog');
+        const nameForm = document.getElementById('mesaNomeCaixaForm');
+        const nameInput = document.getElementById('mesaNomeCaixaInput');
+        const nameError = document.getElementById('mesaNomeCaixaErro');
+        const nameConfirm = document.getElementById('mesaNomeCaixaConfirmar');
+        const nameCancel = document.getElementById('mesaNomeCaixaCancelar');
+        let mesaParaAbrir = null;
+        let mesaAcionadora = null;
 
         function fecharMapaCaixa(returnFocus = true) {
             panel.classList.remove('is-open');
@@ -1207,27 +1232,18 @@ document.addEventListener('DOMContentLoaded', function() {
         async function clicarMesaCaixa(mesa) {
             if (mesa.status_mesa === 'livre') {
                 if (!window.caixaSystem) { alert('Caixa ainda carregando.'); return; }
-                try {
-                    const r = await fetch(cfg.novaComandaUrl, {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({ mesa_id: mesa.mesa_id })
-                    });
-                    const d = await r.json();
-                    if (!r.ok || !d.success) throw new Error(d.message || 'Não foi possível abrir a comanda.');
-                    window.caixaSystem.comandaAtual = { id: Number(d.comanda_id) };
-                    window.caixaSystem.itensComanda = [];
-                    window.caixaSystem.totalComanda = 0;
-                    window.caixaSystem.taxaGorjeta  = 0;
-                    window.caixaSystem.totalAPagar  = 0;
-                    window.caixaSystem.atualizarUIComanda();
-                    if (window.comandasAbertasUI) window.comandasAbertasUI.load();
-                    carregarMapaCaixa();
-                    notificarCaixa(`Comanda aberta na mesa ${mesa.numero_mesa}.`, 'success');
-                } catch(e) {
-                    notificarCaixa(e.message || 'Não foi possível abrir a comanda.', 'error');
-                    carregarMapaCaixa();
+                if (!nameDialog || !nameForm || !nameInput || !nameConfirm) {
+                    notificarCaixa('Não foi possível abrir o campo de identificação da comanda. Atualize a página.', 'error');
+                    return;
                 }
+                mesaParaAbrir = mesa;
+                mesaAcionadora = document.activeElement;
+                nameInput.value = '';
+                nameError.hidden = true;
+                nameError.textContent = '';
+                nameDialog.style.display = 'flex';
+                nameDialog.setAttribute('aria-hidden', 'false');
+                nameInput.focus();
             } else {
                 // Mesa ocupada: abrir painel de comandas filtrado
                 const panel = document.getElementById('open-orders-panel');
@@ -1244,11 +1260,71 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
 
+        function fecharDialogoNomeMesa() {
+            if (!nameDialog) return;
+            nameDialog.style.display = 'none';
+            nameDialog.setAttribute('aria-hidden', 'true');
+            mesaParaAbrir = null;
+            if (mesaAcionadora && typeof mesaAcionadora.focus === 'function') mesaAcionadora.focus();
+            mesaAcionadora = null;
+        }
+
+        if (nameForm && nameInput && nameError && nameConfirm && nameCancel) {
+            nameCancel.addEventListener('click', fecharDialogoNomeMesa);
+            nameForm.addEventListener('submit', async event => {
+                event.preventDefault();
+                const clienteNome = nameInput.value.trim();
+                if (!clienteNome) {
+                    nameError.textContent = 'Informe o nome do cliente para identificar a comanda.';
+                    nameError.hidden = false;
+                    nameInput.focus();
+                    return;
+                }
+                if (!mesaParaAbrir || nameConfirm.disabled) return;
+
+                nameConfirm.disabled = true;
+                try {
+                    const r = await fetch(cfg.novaComandaUrl, {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ mesa_id: mesaParaAbrir.mesa_id, cliente_nome: clienteNome })
+                    });
+                    const d = await r.json();
+                    if (!r.ok || !d.success) throw new Error(d.message || 'Não foi possível abrir a comanda.');
+                    const numeroMesa = mesaParaAbrir.numero_mesa;
+                    fecharDialogoNomeMesa();
+                    fecharMapaCaixa(false);
+                    window.caixaSystem.comandaAtual = { id: Number(d.comanda_id) };
+                    window.caixaSystem.itensComanda = [];
+                    window.caixaSystem.totalComanda = 0;
+                    window.caixaSystem.taxaGorjeta  = 0;
+                    window.caixaSystem.totalAPagar  = 0;
+                    window.caixaSystem.atualizarUIComanda();
+                    const produtosContainer = document.getElementById('produtos-container');
+                    if (produtosContainer) produtosContainer.scrollTop = 0;
+                    const buscaProdutos = document.getElementById('search-produto');
+                    if (buscaProdutos) buscaProdutos.focus();
+                    if (window.comandasAbertasUI) window.comandasAbertasUI.load();
+                    carregarMapaCaixa();
+                    notificarCaixa(`Comanda aberta na mesa ${numeroMesa}.`, 'success');
+                } catch (error) {
+                    notificarCaixa(error.message || 'Não foi possível abrir a comanda.', 'error');
+                    carregarMapaCaixa();
+                } finally {
+                    nameConfirm.disabled = false;
+                }
+            });
+        }
+
         toggle.addEventListener('click', abrirMapaCaixa);
         close.addEventListener('click', () => fecharMapaCaixa());
         refresh.addEventListener('click', carregarMapaCaixa);
         backdrop.addEventListener('click', () => fecharMapaCaixa());
         document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && nameDialog && nameDialog.getAttribute('aria-hidden') === 'false') {
+                fecharDialogoNomeMesa();
+                return;
+            }
             if (event.key === 'Escape' && panel.classList.contains('is-open')) fecharMapaCaixa();
         });
 
