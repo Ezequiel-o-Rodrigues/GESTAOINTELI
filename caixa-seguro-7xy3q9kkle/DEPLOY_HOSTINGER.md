@@ -156,6 +156,14 @@ migração. A tabela `turno_caixa_atual` é um controle singleton que deverá se
 bloqueado dentro das transações pelo código da aplicação para manter um único
 turno aberto por restaurante.
 
+Para habilitar o submódulo administrativo de metas e pagamentos, execute
+`migracao_metas_pagamentos_funcionarios.sql` no banco do sistema de caixa
+depois de `migracao_normalizacao_funcionarios.sql`. O módulo registra metas
+gerais ou por funcionário, pagamentos manuais já efetuados e exporta relatórios
+em CSV. O progresso das metas considera vendas fechadas sem incluir taxa de
+serviço; comissões e gorjetas são consultadas dos valores já registrados, sem
+recalcular percentuais.
+
 ## Migrações do cardápio integrado
 
 Antes de enviar a versão que consulta o cardápio público, faça um backup completo do banco e dos arquivos de imagem. No banco usado pelo sistema de caixa, execute `migracao_cardapio_integrado.sql` no phpMyAdmin. O script cria a tabela de opções se estiver ausente e adiciona os campos públicos apenas se ainda não existirem, podendo ser reaplicado com segurança.

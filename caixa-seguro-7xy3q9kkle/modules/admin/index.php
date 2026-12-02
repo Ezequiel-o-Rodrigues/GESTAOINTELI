@@ -627,6 +627,12 @@ require_once __DIR__ . '/../../includes/header.php';
                     <p>Cadastre garçons, vincule contas e consulte desempenho.</p>
                     <span class="module-card-action">Acessar funcionários</span>
                 </a>
+                <a class="module-card module-card--amber" href="<?= htmlspecialchars(PathConfig::modules('admin/metas.php'), ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Metas e pagamentos</h2>
+                    <p>Acompanhe metas de vendas, comissões registradas e pagamentos da equipe.</p>
+                    <span class="module-card-action">Acessar metas e pagamentos</span>
+                </a>
                 <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['mapa-mesas'], ENT_QUOTES, 'UTF-8') ?>">
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
                     <h2>Mapeamento de mesas</h2>
