@@ -106,7 +106,11 @@ try {
     }
 
     $db->commit();
-    echo json_encode(['success' => true, 'message' => 'Comanda atualizada.'], JSON_UNESCAPED_UNICODE);
+    echo json_encode([
+        'success' => true,
+        'message' => 'Comanda atualizada.',
+        'comanda_id' => (int) $comandaId
+    ], JSON_UNESCAPED_UNICODE);
 } catch (DomainException $e) {
     if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
         $db->rollBack();
