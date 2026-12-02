@@ -562,7 +562,7 @@ try {
 <body class="cash-register">
     <script>
         try {
-            if (localStorage.getItem('cash-register-theme') === 'dark') {
+            if ((localStorage.getItem('site-theme') || localStorage.getItem('cash-register-theme')) === 'dark') {
                 document.body.classList.add('dark-theme');
             }
         } catch (error) {

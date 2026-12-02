@@ -139,7 +139,7 @@
             document.body.classList.toggle('dark-theme', nextDarkMode);
             setDarkMode(nextDarkMode);
             try {
-                localStorage.setItem('cash-register-theme', nextDarkMode ? 'dark' : 'light');
+                localStorage.setItem('site-theme', nextDarkMode ? 'dark' : 'light');
             } catch (error) {
                 console.warn('Não foi possível salvar a preferência de tema do caixa.', error);
             }

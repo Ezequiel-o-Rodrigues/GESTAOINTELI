@@ -104,6 +104,16 @@ body.waiter-app {
     color: #fff;
 }
 
+.waiter-theme-toggle {
+    color: #e2e8f0;
+    border-color: rgba(203, 213, 225, 0.3);
+}
+
+.waiter-theme-toggle:hover,
+.waiter-theme-toggle:focus-visible {
+    color: #fff;
+}
+
 .waiter-main {
     width: min(1180px, calc(100% - 32px));
     margin: 24px auto 48px;
@@ -606,6 +616,73 @@ body.waiter-app {
 .waiter-empty { padding: 14px 0; }
 .waiter-order-button { width: 100%; }
 
+body.waiter-app.dark-theme {
+    background: #0b1120;
+    color: #e2e8f0;
+    color-scheme: dark;
+}
+
+body.waiter-app.dark-theme .waiter-main,
+body.waiter-app.dark-theme .waiter-section-heading,
+body.waiter-app.dark-theme .waiter-dashboard-heading {
+    color: #e2e8f0;
+}
+
+body.waiter-app.dark-theme .waiter-card,
+body.waiter-app.dark-theme .waiter-product,
+body.waiter-app.dark-theme .waiter-order-card,
+body.waiter-app.dark-theme .waiter-workspace,
+body.waiter-app.dark-theme .waiter-sidebar,
+body.waiter-app.dark-theme .waiter-filters,
+body.waiter-app.dark-theme .waiter-create-form,
+body.waiter-app.dark-theme .waiter-item,
+body.waiter-app.dark-theme .waiter-dialog,
+body.waiter-app.dark-theme [role="dialog"] .inner {
+    border-color: #334155;
+    background-color: #172033;
+    color: #e2e8f0;
+}
+
+body.waiter-app.dark-theme .waiter-product h3,
+body.waiter-app.dark-theme .waiter-item-name,
+body.waiter-app.dark-theme .waiter-order-card h3,
+body.waiter-app.dark-theme .waiter-section-heading h2,
+body.waiter-app.dark-theme .waiter-dashboard-heading h2 {
+    color: #f1f5f9;
+}
+
+body.waiter-app.dark-theme .waiter-help,
+body.waiter-app.dark-theme .waiter-empty,
+body.waiter-app.dark-theme .waiter-item-price,
+body.waiter-app.dark-theme .waiter-product p {
+    color: #a7b3c5;
+}
+
+body.waiter-app.dark-theme .waiter-app input,
+body.waiter-app.dark-theme .waiter-app select,
+body.waiter-app.dark-theme .waiter-main input,
+body.waiter-app.dark-theme .waiter-main select,
+body.waiter-app.dark-theme .waiter-sidebar input,
+body.waiter-app.dark-theme .waiter-dialog input {
+    border-color: #475569;
+    background-color: #0f172a;
+    color: #e2e8f0;
+}
+
+body.waiter-app.dark-theme .waiter-app input::placeholder,
+body.waiter-app.dark-theme .waiter-main input::placeholder,
+body.waiter-app.dark-theme .waiter-sidebar input::placeholder {
+    color: #94a3b8;
+}
+
+body.waiter-app.dark-theme .waiter-button--secondary,
+body.waiter-app.dark-theme .waiter-icon-button,
+body.waiter-app.dark-theme .waiter-sidebar-close {
+    border-color: #475569;
+    background-color: #1e293b;
+    color: #e2e8f0;
+}
+
 @media (max-width: 760px) {
     .waiter-header { min-height: 68px; flex-wrap: wrap; padding: 12px 16px; }
     .waiter-account { flex-wrap: wrap; justify-content: flex-end; }
@@ -631,6 +708,7 @@ body.waiter-app {
     .waiter-orders-toggle > span:not(.waiter-count) { display: none; }
     .waiter-orders-toggle > i { font-size: 1rem; }
     .waiter-account .waiter-help-link { min-height: 40px; padding: 0 8px; }
+    .waiter-theme-toggle { min-height: 40px; padding: 0 8px; font-size: 0.78rem; }
     .waiter-dashboard-heading { flex-direction: column; }
     .waiter-dashboard-heading > .waiter-button { width: 100%; }
     .waiter-dashboard-orders { grid-template-columns: 1fr; }

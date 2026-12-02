@@ -1,0 +1,97 @@
+.site-theme-toggle {
+    display: inline-flex;
+    min-height: 40px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 12px;
+    border: 1px solid rgba(203, 213, 225, 0.4);
+    border-radius: 8px;
+    background: transparent;
+    color: #e2e8f0;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.site-theme-toggle:hover,
+.site-theme-toggle:focus-visible {
+    border-color: #fb923c;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+}
+
+.site-theme-toggle:focus-visible {
+    outline: 3px solid rgba(249, 115, 22, 0.4);
+    outline-offset: 2px;
+}
+
+html.dark-theme body,
+html.dark-theme .page-layout {
+    background: #0b1120;
+    color: #e2e8f0;
+    color-scheme: dark;
+}
+
+html.dark-theme .page-layout main,
+html.dark-theme .page-layout .container,
+html.dark-theme .page-layout .container-fluid {
+    color: #e2e8f0;
+}
+
+html.dark-theme .page-layout .card,
+html.dark-theme .page-layout .modal-content,
+html.dark-theme .page-layout .dropdown-menu,
+html.dark-theme .page-layout .list-group-item {
+    border-color: #334155;
+    background-color: #172033;
+    color: #e2e8f0;
+}
+
+html.dark-theme .page-layout .card-header,
+html.dark-theme .page-layout .card-footer,
+html.dark-theme .page-layout .modal-header,
+html.dark-theme .page-layout .modal-footer {
+    border-color: #334155;
+    background-color: #1e293b;
+    color: #e2e8f0;
+}
+
+html.dark-theme .page-layout .form-control,
+html.dark-theme .page-layout .form-select,
+html.dark-theme .page-layout input:not([type="checkbox"]):not([type="radio"]),
+html.dark-theme .page-layout textarea,
+html.dark-theme .page-layout select {
+    border-color: #475569;
+    background-color: #0f172a;
+    color: #e2e8f0;
+}
+
+html.dark-theme .page-layout .form-control::placeholder,
+html.dark-theme .page-layout input::placeholder,
+html.dark-theme .page-layout textarea::placeholder {
+    color: #94a3b8;
+}
+
+html.dark-theme .page-layout .table {
+    --bs-table-color: #e2e8f0;
+    --bs-table-bg: #172033;
+    --bs-table-border-color: #334155;
+    --bs-table-striped-bg: #1e293b;
+    --bs-table-hover-bg: #263449;
+}
+
+html.dark-theme .page-layout .text-muted,
+html.dark-theme .page-layout .form-text {
+    color: #a7b3c5 !important;
+}
+
+@media (max-width: 760px) {
+    .site-theme-toggle {
+        min-height: 38px;
+        padding: 0 9px;
+        font-size: 0.8rem;
+    }
+}

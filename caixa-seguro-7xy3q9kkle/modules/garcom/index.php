@@ -66,6 +66,10 @@ try {
                 <span>Comandas abertas</span>
                 <span id="ordersCount" class="waiter-count">0</span>
             </button>
+            <button type="button" class="waiter-theme-toggle site-theme-toggle" aria-pressed="false" aria-label="Ativar modo escuro" title="Ativar modo escuro">
+                <i class="bi bi-moon-stars" aria-hidden="true"></i>
+                <span>Modo escuro</span>
+            </button>
             <a class="waiter-help-link" href="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>">
                 <i class="bi bi-question-circle" aria-hidden="true"></i> Ajuda
             </a>
@@ -325,6 +329,7 @@ try {
         </div>
     </div>
     <?php endif; ?>
+    <script src="<?= htmlspecialchars(PathConfig::url('js/theme-toggle.js'), ENT_QUOTES, 'UTF-8') ?>?v=1"></script>
     <script src="<?= htmlspecialchars(PathConfig::modules('garcom/garcom.js'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/garcom.js') ?>"></script>
 </body>
 </html>

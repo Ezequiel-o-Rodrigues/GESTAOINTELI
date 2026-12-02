@@ -91,6 +91,8 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
             }
         </style>
     <?php endif; ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/theme.css'), ENT_QUOTES, 'UTF-8') ?>?v=1">
+    <script defer src="<?= htmlspecialchars(PathConfig::url('js/theme-toggle.js'), ENT_QUOTES, 'UTF-8') ?>?v=1"></script>
     
     <script>
         const BASE_URL = '<?= PathConfig::url() ?>';
@@ -131,6 +133,11 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
                 data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-help-active="<?= $paginaAjuda ? 'true' : 'false' ?>"
             ></nav>
+
+            <button type="button" class="site-theme-toggle" aria-pressed="false" aria-label="Ativar modo escuro" title="Ativar modo escuro">
+                <i class="bi bi-moon-stars" aria-hidden="true"></i>
+                <span>Modo escuro</span>
+            </button>
 
             <?php if ($usuarioLogado): ?>
             <div
