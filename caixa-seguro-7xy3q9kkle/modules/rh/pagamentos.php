@@ -605,7 +605,7 @@ require_once __DIR__ . '/../../includes/header.php';
                             <td>
                                 <?php if ($isOpen): ?>
                                     <details>
-                                        <summary class="btn btn-sm btn-outline-secondary mb-2">Descontos</summary>
+                                        <summary class="btn btn-sm btn-outline-danger mb-2">Descontos</summary>
                                         <div class="small mb-2">
                                             <?php foreach ($deductionsByPayroll[(int) $payroll['id']] ?? [] as $deduction): ?>
                                                 <?php if ($deduction['status'] === 'ativo'): ?>
