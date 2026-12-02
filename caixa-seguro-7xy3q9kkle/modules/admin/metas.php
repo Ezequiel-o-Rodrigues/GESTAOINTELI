@@ -494,7 +494,6 @@ require_once __DIR__ . '/../../includes/header.php';
     <nav class="nav nav-pills mb-4" aria-label="Seções de Recursos Humanos">
         <a class="nav-link<?= $tab === 'metas' ? ' active' : '' ?>" href="<?= metasEscape(PathConfig::modules('rh/metas.php?aba=metas')) ?>">Metas</a>
         <a class="nav-link<?= $tab === 'comissoes' ? ' active' : '' ?>" href="<?= metasEscape(PathConfig::modules('rh/metas.php?aba=comissoes')) ?>">Comissões e gorjetas</a>
-        <a class="nav-link" href="<?= metasEscape(PathConfig::modules('rh/pagamentos.php')) ?>">Folha mensal</a>
     </nav>
 
     <?php if ($tab === 'metas'): ?>
