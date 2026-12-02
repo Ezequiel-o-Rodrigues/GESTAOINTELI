@@ -58,6 +58,8 @@ function metasRedirect(string $tab, string $message): void
 $hasEmployees = metasTableExists($db, 'funcionarios');
 $hasFinanceTables = metasTableExists($db, 'metas_vendas')
     && metasTableExists($db, 'pagamentos_funcionarios');
+$hasGoalScope = metasColumnExists($db, 'metas_vendas', 'escopo')
+    && metasColumnExists($db, 'metas_vendas', 'bonus_valor');
 $hasSalesSchema = $hasEmployees
     && metasTableExists($db, 'comandas')
     && metasTableExists($db, 'itens_comanda')
@@ -94,28 +96,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $action = (string) ($_POST['action'] ?? '');
         if ($action === 'save_goal') {
-            if (!$hasFinanceTables || !$hasSalesSchema) {
-                throw new InvalidArgumentException('Execute a migração de metas e pagamentos e confirme as migrações de funcionários antes de cadastrar metas.');
+            if (!$hasFinanceTables || !$hasSalesSchema || !$hasGoalScope) {
+                throw new InvalidArgumentException('Execute a versão atualizada da migração de metas e pagamentos e confirme as migrações de funcionários antes de cadastrar metas.');
             }
 
             $title = trim((string) ($_POST['titulo'] ?? ''));
+            $scope = (string) ($_POST['escopo'] ?? '');
             $employeeId = trim((string) ($_POST['funcionario_id'] ?? ''));
             $target = (string) ($_POST['valor_alvo'] ?? '');
+            $bonus = (string) ($_POST['bonus_valor'] ?? '0');
             $start = (string) ($_POST['data_inicio'] ?? '');
             $end = (string) ($_POST['data_fim'] ?? '');
 
+            if (!in_array($scope, ['geral', 'funcionario', 'todos_garcons'], true)) {
+                throw new InvalidArgumentException('Selecione um tipo de meta válido.');
+            }
             if ($title === '' || strlen($title) > 100) {
                 throw new InvalidArgumentException('Informe um nome para a meta com até 100 caracteres.');
             }
             if (!is_numeric($target) || (float) $target <= 0 || (float) $target > 9999999999.99) {
                 throw new InvalidArgumentException('Informe um valor de meta válido e maior que zero.');
             }
+            if (!is_numeric($bonus) || (float) $bonus < 0 || (float) $bonus > 9999999999.99) {
+                throw new InvalidArgumentException('Informe um valor válido para a bonificação ou deixe zero.');
+            }
+            if ($scope === 'geral' && (float) $bonus > 0) {
+                throw new InvalidArgumentException('A bonificação é individual; escolha um funcionário ou todos os garçons.');
+            }
             if (!metasValidDate($start) || !metasValidDate($end) || $end < $start) {
                 throw new InvalidArgumentException('Informe um período válido, com a data final igual ou posterior à inicial.');
             }
 
             $employeeIdValue = null;
-            if ($employeeId !== '') {
+            if ($scope === 'funcionario') {
                 $employeeIdValue = filter_var($employeeId, FILTER_VALIDATE_INT);
                 if ($employeeIdValue === false || $employeeIdValue < 1) {
                     throw new InvalidArgumentException('Selecione um funcionário válido.');
@@ -125,22 +138,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ((int) $stmt->fetchColumn() !== 1) {
                     throw new InvalidArgumentException('O funcionário selecionado não está ativo.');
                 }
+            } elseif ($scope === 'todos_garcons') {
+                $stmt = $db->prepare(
+                    "SELECT COUNT(*) FROM funcionarios
+                     WHERE categoria = 'garcom' AND ativo = 1"
+                );
+                $stmt->execute();
+                if ((int) $stmt->fetchColumn() === 0) {
+                    throw new InvalidArgumentException('Cadastre ao menos um garçom ativo antes de criar a meta para todos.');
+                }
             }
 
             $stmt = $db->prepare(
                 "INSERT INTO metas_vendas
-                    (titulo, funcionario_id, valor_alvo, data_inicio, data_fim, status, criado_por_usuario_id)
-                 VALUES (?, ?, ?, ?, ?, 'ativa', ?)"
+                    (titulo, escopo, funcionario_id, valor_alvo, bonus_valor, data_inicio, data_fim, status, criado_por_usuario_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'ativa', ?)"
             );
             $stmt->execute([
                 $title,
+                $scope,
                 $employeeIdValue,
                 round((float) $target, 2),
+                round((float) $bonus, 2),
                 $start,
                 $end,
                 (int) $_SESSION['usuario_id']
             ]);
-            metasRedirect('metas', 'meta_criada');
+            metasRedirect('metas', $scope === 'todos_garcons' ? 'meta_garcons_criada' : 'meta_criada');
         }
 
         if ($action === 'cancel_goal') {
@@ -274,16 +298,16 @@ if ($employeeFilter !== '' && (!ctype_digit($employeeFilter) || (int) $employeeF
 }
 
 $goalRows = [];
-if ($tab === 'metas' && $hasFinanceTables && $hasSalesSchema) {
+if ($tab === 'metas' && $hasFinanceTables && $hasSalesSchema && $hasGoalScope) {
     $stmt = $db->query(
         "SELECT m.*, f.nome AS funcionario_nome,
-                CASE WHEN m.funcionario_id IS NULL THEN
+                CASE WHEN m.escopo = 'geral' THEN
                     (SELECT COALESCE(SUM(c.valor_total), 0)
                      FROM comandas c
                      WHERE c.status = 'fechada'
                        AND c.data_finalizacao >= m.data_inicio
                        AND c.data_finalizacao < DATE_ADD(m.data_fim, INTERVAL 1 DAY))
-                ELSE
+                WHEN m.escopo = 'funcionario' THEN
                     (SELECT COALESCE(SUM(ic.subtotal), 0)
                      FROM itens_comanda ic
                      JOIN comandas c ON c.id = ic.comanda_id
@@ -293,12 +317,38 @@ if ($tab === 'metas' && $hasFinanceTables && $hasSalesSchema) {
                        AND c.data_finalizacao >= m.data_inicio
                        AND c.data_finalizacao < DATE_ADD(m.data_fim, INTERVAL 1 DAY)
                        AND ic.cancelado_em IS NULL)
+                ELSE 0
                 END AS valor_realizado
          FROM metas_vendas m
          LEFT JOIN funcionarios f ON f.id = m.funcionario_id
          ORDER BY (m.status = 'ativa') DESC, m.data_inicio DESC, m.id DESC"
     );
     $goalRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+$rankingsByGoal = [];
+if ($goalRows && $hasSalesSchema && $hasGoalScope) {
+    $rankingStatement = $db->prepare(
+        "SELECT f.id AS funcionario_id, f.nome,
+               COALESCE(SUM(CASE WHEN c.id IS NULL THEN 0 ELSE ic.subtotal END), 0) AS valor_vendido
+         FROM funcionarios f
+         LEFT JOIN usuarios u ON u.funcionario_id = f.id AND u.ativo = 1 AND u.perfil = 'garcom'
+         LEFT JOIN itens_comanda ic ON ic.garcom_usuario_id = u.id AND ic.cancelado_em IS NULL
+         LEFT JOIN comandas c ON c.id = ic.comanda_id
+              AND c.status = 'fechada'
+              AND c.data_finalizacao >= ?
+              AND c.data_finalizacao < DATE_ADD(?, INTERVAL 1 DAY)
+         WHERE f.categoria = 'garcom' AND f.ativo = 1
+         GROUP BY f.id, f.nome
+         ORDER BY valor_vendido DESC, f.nome ASC"
+    );
+    foreach ($goalRows as $goal) {
+        if ($goal['escopo'] !== 'todos_garcons') {
+            continue;
+        }
+        $rankingStatement->execute([$goal['data_inicio'], $goal['data_fim']]);
+        $rankingsByGoal[(int) $goal['id']] = $rankingStatement->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
 
 $paymentRows = [];
@@ -444,6 +494,7 @@ if (isset($_GET['export']) && $tab === 'comissoes' && $hasCommissionSchema) {
 
 $resultMessages = [
     'meta_criada' => 'Meta cadastrada com sucesso.',
+    'meta_garcons_criada' => 'Meta aplicada a todos os garçons ativos com sucesso.',
     'meta_cancelada' => 'Meta cancelada.',
     'pagamento_registrado' => 'Pagamento registrado com sucesso.',
     'pagamento_cancelado' => 'Pagamento cancelado.'
@@ -479,6 +530,11 @@ require_once __DIR__ . '/../../includes/header.php';
             Execute <code>migracao_metas_pagamentos_funcionarios.sql</code> no banco do sistema de caixa para habilitar o módulo.
         </div>
     <?php endif; ?>
+    <?php if ($hasFinanceTables && !$hasGoalScope): ?>
+        <div class="alert alert-warning" role="alert">
+            Atualize as tabelas executando novamente <code>migracao_metas_pagamentos_funcionarios.sql</code> para habilitar metas para todos os garçons e bonificações.
+        </div>
+    <?php endif; ?>
     <?php if (!$hasEmployees): ?>
         <div class="alert alert-warning" role="alert">
             Execute <code>migracao_normalizacao_funcionarios.sql</code> antes de cadastrar metas e pagamentos por funcionário.
@@ -498,7 +554,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <section class="card shadow-sm mb-4">
             <div class="card-body">
                 <h2 class="h5 card-title">Criar meta de vendas</h2>
-                <p class="text-muted">Metas gerais somam vendas fechadas sem incluir taxa de serviço. Metas individuais somam os itens ativos atribuídos ao funcionário; itens sem atribuição individual não entram nesse acompanhamento.</p>
+                <p class="text-muted">As metas são baseadas em vendas, sem taxa de serviço. Você pode criar uma meta para todos os garçons de uma vez; nesse caso, o valor-alvo e a bonificação valem individualmente para cada garçom, e o ranking é calculado pelas vendas atribuídas no período. A bonificação atingida deve ser registrada manualmente na aba Pagamentos.</p>
                 <form method="post" class="row g-3">
                     <input type="hidden" name="csrf_token" value="<?= metasEscape($_SESSION['csrf_admin_metas']) ?>">
                     <input type="hidden" name="action" value="save_goal">
@@ -508,9 +564,17 @@ require_once __DIR__ . '/../../includes/header.php';
                         <input class="form-control" id="goal-title" name="titulo" maxlength="100" required>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label" for="goal-employee">Responsável</label>
+                        <label class="form-label" for="goal-scope">Aplicar meta a</label>
+                        <select class="form-select" id="goal-scope" name="escopo" required>
+                            <option value="geral">Vendas gerais</option>
+                            <option value="funcionario">Um funcionário</option>
+                            <option value="todos_garcons">Todos os garçons (meta individual para cada um)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3" id="goal-employee-group">
+                        <label class="form-label" for="goal-employee">Funcionário</label>
                         <select class="form-select" id="goal-employee" name="funcionario_id">
-                            <option value="">Meta geral</option>
+                            <option value="">Selecione</option>
                             <?php foreach ($employees as $employee): ?>
                                 <?php if ((int) $employee['ativo'] === 1): ?>
                                     <option value="<?= (int) $employee['id'] ?>"><?= metasEscape($employee['nome']) ?></option>
@@ -521,6 +585,10 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div class="col-md-2">
                         <label class="form-label" for="goal-value">Valor-alvo (R$)</label>
                         <input class="form-control" id="goal-value" name="valor_alvo" type="number" min="0.01" step="0.01" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="goal-bonus">Bonificação por funcionário (R$)</label>
+                        <input class="form-control" id="goal-bonus" name="bonus_valor" type="number" min="0" step="0.01" value="0" disabled>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label" for="goal-start">Data inicial</label>
@@ -536,13 +604,31 @@ require_once __DIR__ . '/../../includes/header.php';
                 </form>
             </div>
         </section>
+        <script>
+        (() => {
+            const scope = document.getElementById('goal-scope');
+            const employeeGroup = document.getElementById('goal-employee-group');
+            const employee = document.getElementById('goal-employee');
+            const bonus = document.getElementById('goal-bonus');
+            const updateEmployeeField = () => {
+                const isIndividual = scope.value === 'funcionario';
+                const hasIndividualReward = isIndividual || scope.value === 'todos_garcons';
+                employeeGroup.hidden = !isIndividual;
+                employee.required = isIndividual;
+                bonus.disabled = !hasIndividualReward;
+                if (!hasIndividualReward) bonus.value = '0';
+            };
+            scope.addEventListener('change', updateEmployeeField);
+            updateEmployeeField();
+        })();
+        </script>
 
         <section class="card shadow-sm">
             <div class="card-body">
                 <h2 class="h5 card-title">Acompanhamento das metas</h2>
                 <div class="table-responsive">
                     <table class="table table-striped align-middle">
-                        <thead><tr><th>Meta</th><th>Responsável</th><th>Período</th><th>Realizado</th><th>Progresso</th><th>Situação</th><th></th></tr></thead>
+                        <thead><tr><th>Meta</th><th>Aplicação</th><th>Período</th><th>Realizado</th><th>Progresso</th><th>Situação</th><th></th></tr></thead>
                         <tbody>
                         <?php if (!$goalRows): ?>
                             <tr><td colspan="7" class="text-center text-muted">Nenhuma meta cadastrada.</td></tr>
@@ -552,16 +638,32 @@ require_once __DIR__ . '/../../includes/header.php';
                             $actual = (float) $goal['valor_realizado'];
                             $target = (float) $goal['valor_alvo'];
                             $progress = $target > 0 ? min(100, max(0, $actual / $target * 100)) : 0;
+                            $scopeLabel = $goal['escopo'] === 'todos_garcons'
+                                ? 'Todos os garçons (meta individual)'
+                                : ($goal['escopo'] === 'funcionario' ? $goal['funcionario_nome'] : 'Vendas gerais');
                             ?>
                             <tr>
                                 <td><?= metasEscape($goal['titulo']) ?></td>
-                                <td><?= metasEscape($goal['funcionario_nome'] ?: 'Geral') ?></td>
+                                <td><?= metasEscape($scopeLabel) ?></td>
                                 <td><?= date('d/m/Y', strtotime($goal['data_inicio'])) ?> a <?= date('d/m/Y', strtotime($goal['data_fim'])) ?></td>
-                                <td>R$ <?= number_format($actual, 2, ',', '.') ?> / R$ <?= number_format($target, 2, ',', '.') ?></td>
+                                <td>
+                                    <?php if ($goal['escopo'] === 'todos_garcons'): ?>
+                                        Individual: R$ <?= number_format($target, 2, ',', '.') ?>
+                                    <?php else: ?>
+                                        R$ <?= number_format($actual, 2, ',', '.') ?> / R$ <?= number_format($target, 2, ',', '.') ?>
+                                    <?php endif; ?>
+                                    <?php if ((float) $goal['bonus_valor'] > 0): ?>
+                                        <br><small class="text-muted">Bônus ao atingir: R$ <?= number_format((float) $goal['bonus_valor'], 2, ',', '.') ?></small>
+                                    <?php endif; ?>
+                                </td>
                                 <td style="min-width: 150px">
+                                    <?php if ($goal['escopo'] !== 'todos_garcons'): ?>
                                     <div class="progress" role="progressbar" aria-label="Progresso da meta" aria-valuenow="<?= (int) round($progress) ?>" aria-valuemin="0" aria-valuemax="100">
                                         <div class="progress-bar" style="width: <?= number_format($progress, 2, '.', '') ?>%"><?= (int) round($progress) ?>%</div>
                                     </div>
+                                    <?php else: ?>
+                                        Confira o ranking abaixo
+                                    <?php endif; ?>
                                 </td>
                                 <td><span class="badge text-bg-<?= $goal['status'] === 'ativa' ? 'success' : 'secondary' ?>"><?= metasEscape(ucfirst($goal['status'])) ?></span></td>
                                 <td>
@@ -576,6 +678,48 @@ require_once __DIR__ . '/../../includes/header.php';
                                     <?php endif; ?>
                                 </td>
                             </tr>
+                            <?php if ($goal['escopo'] === 'todos_garcons'): ?>
+                                <tr>
+                                    <td colspan="7" class="p-0">
+                                        <div class="p-3 bg-light">
+                                            <h3 class="h6">Ranking de vendas — <?= metasEscape($goal['titulo']) ?></h3>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm table-striped align-middle mb-0">
+                                                    <thead><tr><th>Posição</th><th>Garçom</th><th>Vendas atribuídas</th><th>Meta</th><th>Progresso</th><th>Bonificação</th></tr></thead>
+                                                    <tbody>
+                                                    <?php foreach ($rankingsByGoal[(int) $goal['id']] ?? [] as $position => $rankedEmployee): ?>
+                                                        <?php
+                                                        $employeeSales = (float) $rankedEmployee['valor_vendido'];
+                                                        $employeeProgress = $target > 0 ? min(100, max(0, $employeeSales / $target * 100)) : 0;
+                                                        $reachedGoal = $goal['status'] === 'ativa' && $employeeSales >= $target;
+                                                        ?>
+                                                        <tr>
+                                                            <td><?= $position + 1 ?>º</td>
+                                                            <td><?= metasEscape($rankedEmployee['nome']) ?></td>
+                                                            <td>R$ <?= number_format($employeeSales, 2, ',', '.') ?></td>
+                                                            <td>R$ <?= number_format($target, 2, ',', '.') ?></td>
+                                                            <td style="min-width: 130px">
+                                                                <div class="progress" role="progressbar" aria-label="Progresso da meta de <?= metasEscape($rankedEmployee['nome']) ?>" aria-valuenow="<?= (int) round($employeeProgress) ?>" aria-valuemin="0" aria-valuemax="100">
+                                                                    <div class="progress-bar" style="width: <?= number_format($employeeProgress, 2, '.', '') ?>%"><?= (int) round($employeeProgress) ?>%</div>
+                                                                </div>
+                                                            </td>
+                                                            <td><?= $goal['status'] !== 'ativa'
+                                                                ? 'Meta cancelada'
+                                                                : ($reachedGoal && (float) $goal['bonus_valor'] > 0
+                                                                    ? 'Atingida — R$ ' . number_format((float) $goal['bonus_valor'], 2, ',', '.')
+                                                                    : ($reachedGoal ? 'Meta atingida' : 'Em andamento')) ?></td>
+                                                        </tr>
+                                                    <?php endforeach; ?>
+                                                    <?php if (empty($rankingsByGoal[(int) $goal['id']])): ?>
+                                                        <tr><td colspan="6" class="text-center text-muted">Nenhum garçom ativo cadastrado.</td></tr>
+                                                    <?php endif; ?>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                         </tbody>
                     </table>

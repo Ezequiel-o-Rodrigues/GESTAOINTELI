@@ -159,10 +159,15 @@ turno aberto por restaurante.
 Para habilitar o submódulo administrativo de metas e pagamentos, execute
 `migracao_metas_pagamentos_funcionarios.sql` no banco do sistema de caixa
 depois de `migracao_normalizacao_funcionarios.sql`. O módulo registra metas
-gerais ou por funcionário, pagamentos manuais já efetuados e exporta relatórios
-em CSV. O progresso das metas considera vendas fechadas sem incluir taxa de
-serviço; comissões e gorjetas são consultadas dos valores já registrados, sem
-recalcular percentuais.
+gerais ou por funcionário, incluindo uma meta individual aplicada de uma vez a
+todos os garçons ativos. O ranking dessa meta é calculado pelas vendas fechadas
+atribuídas a cada garçom, sem incluir taxa de serviço; uma bonificação opcional
+fica marcada como atingida quando o funcionário alcança o valor-alvo, mas o
+pagamento deve ser registrado manualmente. O módulo também registra pagamentos
+manuais já efetuados e exporta relatórios em CSV. Comissões e gorjetas são
+consultadas dos valores já registrados, sem recalcular percentuais. Se a tabela
+de metas já existir, execute essa migração novamente para adicionar o escopo e
+a bonificação, preservando as metas existentes.
 
 ## Migrações do cardápio integrado
 

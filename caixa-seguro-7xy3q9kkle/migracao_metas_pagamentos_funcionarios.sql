@@ -4,8 +4,10 @@
 CREATE TABLE IF NOT EXISTS `metas_vendas` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `titulo` VARCHAR(100) NOT NULL,
+  `escopo` ENUM('geral', 'funcionario', 'todos_garcons') NOT NULL DEFAULT 'geral',
   `funcionario_id` INT(11) DEFAULT NULL,
   `valor_alvo` DECIMAL(12,2) NOT NULL,
+  `bonus_valor` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   `data_inicio` DATE NOT NULL,
   `data_fim` DATE NOT NULL,
   `status` ENUM('ativa', 'cancelada') NOT NULL DEFAULT 'ativa',
@@ -18,6 +20,32 @@ CREATE TABLE IF NOT EXISTS `metas_vendas` (
   KEY `idx_metas_vendas_status_periodo` (`status`, `data_inicio`, `data_fim`),
   KEY `idx_metas_vendas_funcionario_periodo` (`funcionario_id`, `data_inicio`, `data_fim`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'metas_vendas'
+     AND COLUMN_NAME = 'escopo') = 0,
+  'ALTER TABLE `metas_vendas` ADD COLUMN `escopo` ENUM(''geral'', ''funcionario'', ''todos_garcons'') NOT NULL DEFAULT ''geral'' AFTER `titulo`',
+  'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+UPDATE `metas_vendas`
+SET `escopo` = 'funcionario'
+WHERE `escopo` = 'geral' AND `funcionario_id` IS NOT NULL;
+
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'metas_vendas'
+     AND COLUMN_NAME = 'bonus_valor') = 0,
+  'ALTER TABLE `metas_vendas` ADD COLUMN `bonus_valor` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `valor_alvo`',
+  'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
 
 CREATE TABLE IF NOT EXISTS `pagamentos_funcionarios` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
