@@ -514,6 +514,23 @@ require_once __DIR__ . '/../../includes/header.php';
             <p>Defina objetivos de vendas, acompanhe os valores já registrados e controle pagamentos da equipe.</p>
         </div>
     </header>
+    <nav class="admin-section-nav" aria-label="Seções de administração">
+        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/usuarios.php')) ?>">
+            <i class="bi bi-people" aria-hidden="true"></i> Usuários
+        </a>
+        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/taxa-servico.php')) ?>">
+            <i class="bi bi-cash-coin" aria-hidden="true"></i> Taxa de serviço
+        </a>
+        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/funcionarios.php')) ?>">
+            <i class="bi bi-person-lines-fill" aria-hidden="true"></i> Funcionários
+        </a>
+        <a class="admin-section-link is-active" href="<?= metasEscape(PathConfig::modules('admin/metas.php')) ?>" aria-current="page">
+            <i class="bi bi-trophy" aria-hidden="true"></i> Metas e pagamentos
+        </a>
+        <a class="admin-section-link" href="<?= metasEscape(PathConfig::modules('admin/mapa-mesas.php')) ?>">
+            <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Mapeamento de mesas
+        </a>
+    </nav>
 
     <?php $resultCode = is_string($_GET['resultado'] ?? null) ? $_GET['resultado'] : ''; ?>
     <?php if (isset($resultMessages[$resultCode])): ?>

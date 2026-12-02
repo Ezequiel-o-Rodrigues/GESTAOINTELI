@@ -11,6 +11,7 @@ $adminRoutes = [
     'usuarios' => PathConfig::modules('admin/usuarios.php'),
     'taxa-servico' => PathConfig::modules('admin/taxa-servico.php'),
     'funcionarios' => PathConfig::modules('admin/funcionarios.php'),
+    'metas' => PathConfig::modules('admin/metas.php'),
     'mapa-mesas' => PathConfig::modules('admin/mapa-mesas.php')
 ];
 $adminPage = isset($adminRoutes[$adminPage]) ? $adminPage : 'inicio';
@@ -19,6 +20,7 @@ $adminPageTitles = [
     'usuarios' => 'Usuários',
     'taxa-servico' => 'Taxa de serviço',
     'funcionarios' => 'Funcionários',
+    'metas' => 'Metas e pagamentos',
     'mapa-mesas' => 'Mapeamento de mesas'
 ];
 
@@ -653,6 +655,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     'usuarios' => 'Gerencie as contas e os níveis de acesso do sistema.',
                     'taxa-servico' => 'Defina como a taxa de serviço é cobrada e distribuída.',
                     'funcionarios' => 'Gerencie garçons, vínculos de conta e desempenho.',
+                    'metas' => 'Acompanhe metas de vendas, pagamentos e comissões da equipe.',
                     'mapa-mesas' => 'Configure o mapa visual e o posicionamento das mesas.'
                 ][$adminPage], ENT_QUOTES, 'UTF-8') ?></p>
             </div>
@@ -662,6 +665,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 'usuarios' => ['Usuários', 'bi-people'],
                 'taxa-servico' => ['Taxa de serviço', 'bi-cash-coin'],
                 'funcionarios' => ['Funcionários', 'bi-person-lines-fill'],
+                'metas' => ['Metas e pagamentos', 'bi-trophy'],
                 'mapa-mesas' => ['Mapeamento de mesas', 'bi-grid-3x3-gap']
             ] as $route => [$label, $icon]): ?>
                 <a class="admin-section-link<?= $adminPage === $route ? ' is-active' : '' ?>"
