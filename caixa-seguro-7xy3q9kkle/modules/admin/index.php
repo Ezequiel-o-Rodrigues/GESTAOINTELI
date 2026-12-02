@@ -5,6 +5,23 @@ requireModuleAccess('admin');
 require_once PathConfig::config('database.php');
 require_once __DIR__ . '/../../includes/functions.php';
 
+$adminPage = $adminPage ?? 'inicio';
+$adminRoutes = [
+    'inicio' => PathConfig::modules('admin/'),
+    'usuarios' => PathConfig::modules('admin/usuarios.php'),
+    'taxa-servico' => PathConfig::modules('admin/taxa-servico.php'),
+    'funcionarios' => PathConfig::modules('admin/funcionarios.php'),
+    'mapa-mesas' => PathConfig::modules('admin/mapa-mesas.php')
+];
+$adminPage = isset($adminRoutes[$adminPage]) ? $adminPage : 'inicio';
+$adminRedirectUrl = $adminRoutes[$adminPage];
+$adminPageTitles = [
+    'usuarios' => 'Usuários',
+    'taxa-servico' => 'Taxa de serviço',
+    'funcionarios' => 'Funcionários',
+    'mapa-mesas' => 'Mapeamento de mesas'
+];
+
 $database = new Database();
 $db = $database->getConnection();
 
@@ -120,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute($values);
                 $_SESSION['sucesso'] = 'Usuário criado com sucesso.';
             }
-            header('Location: index.php'); exit;
+            header('Location: ' . $adminRedirectUrl); exit;
         }
 
         if ($action === 'toggle_user') {
@@ -140,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare('UPDATE usuarios SET ativo = NOT ativo WHERE id = ?');
             $stmt->execute([$id]);
             $_SESSION['sucesso'] = 'Status do usuário alterado.';
-            header('Location: index.php'); exit;
+            header('Location: ' . $adminRedirectUrl); exit;
         }
 
         if ($action === 'delete_user') {
@@ -160,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare('DELETE FROM usuarios WHERE id = ?');
             $stmt->execute([$id]);
             $_SESSION['sucesso'] = 'Usuário removido.';
-            header('Location: index.php'); exit;
+            header('Location: ' . $adminRedirectUrl); exit;
         }
 
         if ($action === 'save_tip_settings') {
@@ -210,7 +227,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->commit();
             $_SESSION['sucesso'] = 'Configurações da taxa de serviço salvas. Aplicam-se aos próximos fechamentos.';
-            header('Location: index.php');
+            header('Location: ' . $adminRedirectUrl);
             exit;
         }
 
@@ -234,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare('UPDATE garcons SET usuario_id = ? WHERE id = ?');
             $stmt->execute([$usuarioId > 0 ? $usuarioId : null, $garcomId]);
             $_SESSION['sucesso'] = 'Vínculo da conta do garçom atualizado.';
-            header('Location: index.php');
+            header('Location: ' . $adminRedirectUrl);
             exit;
         }
 
@@ -255,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->execute([$nome, $codigo, $ativo]);
                 $_SESSION['sucesso'] = 'Garçom criado com sucesso.';
             }
-            header('Location: index.php'); exit;
+            header('Location: ' . $adminRedirectUrl); exit;
         }
 
         if ($action === 'toggle_garcom') {
@@ -263,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare('UPDATE garcons SET ativo = NOT ativo WHERE id = ?');
             $stmt->execute([$id]);
             $_SESSION['sucesso'] = 'Status do garçom alterado.';
-            header('Location: index.php'); exit;
+            header('Location: ' . $adminRedirectUrl); exit;
         }
 
         if ($action === 'remove_garcom') {
@@ -271,7 +288,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $db->prepare('UPDATE garcons SET ativo = 0 WHERE id = ?');
             $stmt->execute([$id]);
             $_SESSION['sucesso'] = 'Garçom removido da lista.';
-            header('Location: index.php'); exit;
+            header('Location: ' . $adminRedirectUrl); exit;
         }
 
         if ($action === 'toggle_mapa_mesas') {
@@ -283,38 +300,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $stmt->execute([$valor]);
             $_SESSION['sucesso'] = 'Configuração do mapa de mesas salva.';
-            header('Location: index.php'); exit;
+            header('Location: ' . $adminRedirectUrl); exit;
         }
     } catch (Exception $e) {
         if ($db instanceof PDO && $db->inTransaction()) {
             $db->rollBack();
         }
         $_SESSION['erro'] = 'Erro: ' . $e->getMessage();
-        header('Location: index.php'); exit;
+        header('Location: ' . $adminRedirectUrl); exit;
     }
 }
 
-// Buscar usuários
-$globalRateioSelect = $hasGlobalRateioColumn ? 'participa_rateio_global' : '0 AS participa_rateio_global';
-$teamRateioSelect = $hasTeamRateioColumn ? 'participa_rateio_equipe' : '0 AS participa_rateio_equipe';
-$stmt = $db->prepare(
-    'SELECT id, nome, email, perfil, ativo, ' . $globalRateioSelect . ', ' . $teamRateioSelect . ', created_at
-     FROM usuarios ORDER BY id DESC'
-);
-$stmt->execute();
-$usuarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+if ($adminPage === 'usuarios') {
+    $globalRateioSelect = $hasGlobalRateioColumn ? 'participa_rateio_global' : '0 AS participa_rateio_global';
+    $teamRateioSelect = $hasTeamRateioColumn ? 'participa_rateio_equipe' : '0 AS participa_rateio_equipe';
+    $stmt = $db->prepare(
+        'SELECT id, nome, email, perfil, ativo, ' . $globalRateioSelect . ', ' . $teamRateioSelect . ', created_at
+         FROM usuarios ORDER BY id DESC'
+    );
+    $stmt->execute();
+    $usuarios = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
 
-// Mostrar somente garçons ativos; os inativos permanecem no banco para preservar o histórico.
-$garcomUsuarioSelect = $hasGarcomUsuarioColumn ? 'usuario_id' : 'NULL AS usuario_id';
-$stmt = $db->prepare(
-    'SELECT id, nome, codigo, ativo, ' . $garcomUsuarioSelect . ', created_at
-     FROM garcons WHERE ativo = 1 ORDER BY nome'
-);
-$stmt->execute();
-$garcons = $stmt->fetchAll(PDO::FETCH_ASSOC);
-$stmt = $db->prepare("SELECT id, nome, email FROM usuarios WHERE perfil = 'garcom' AND ativo = 1 ORDER BY nome");
-$stmt->execute();
-$usuariosGarcom = $stmt->fetchAll(PDO::FETCH_ASSOC);
+if ($adminPage === 'funcionarios') {
+    // Mostrar somente garçons ativos; os inativos permanecem no banco para preservar o histórico.
+    $garcomUsuarioSelect = $hasGarcomUsuarioColumn ? 'usuario_id' : 'NULL AS usuario_id';
+    $stmt = $db->prepare(
+        'SELECT id, nome, codigo, ativo, ' . $garcomUsuarioSelect . ', created_at
+         FROM garcons WHERE ativo = 1 ORDER BY nome'
+    );
+    $stmt->execute();
+    $garcons = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $stmt = $db->prepare("SELECT id, nome, email FROM usuarios WHERE perfil = 'garcom' AND ativo = 1 ORDER BY nome");
+    $stmt->execute();
+    $usuariosGarcom = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
 
 $tip_enabled = false;
 $tip_rate_garcons = 10.0;
@@ -324,6 +344,7 @@ $tip_cash_admin_enabled = false;
 $usar_mapa_mesas = false;
 $tip_config_error = '';
 try {
+    if ($adminPage === 'taxa-servico') {
     $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'tip_enabled'");
     $stmt->execute();
     $tip_enabled = $stmt->fetchColumn() === '1';
@@ -356,22 +377,100 @@ try {
     $stmt->execute();
     $tip_cash_admin_enabled = $stmt->fetchColumn() === '1';
 
-    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'usar_mapa_mesas'");
-    $stmt->execute();
-    $usar_mapa_mesas = $stmt->fetchColumn() === '1';
-
+    }
 } catch (Exception $e) {
-    error_log('Erro ao carregar configurações da taxa de serviço: ' . $e->getMessage());
-    $tip_config_error = 'Não foi possível carregar as configurações da taxa de serviço. Verifique o banco de dados.';
+    error_log('Erro ao carregar configurações administrativas: ' . $e->getMessage());
+    if ($adminPage === 'taxa-servico') {
+        $tip_config_error = 'Não foi possível carregar as configurações da taxa de serviço. Verifique o banco de dados.';
+    }
 }
 
+if ($adminPage === 'mapa-mesas') {
+    try {
+        $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'usar_mapa_mesas'");
+        $stmt->execute();
+        $usar_mapa_mesas = $stmt->fetchColumn() === '1';
+    } catch (Exception $e) {
+        error_log('Erro ao carregar a configuração do mapa de mesas: ' . $e->getMessage());
+        $tip_config_error = 'Não foi possível carregar a configuração do mapa de mesas. Verifique o banco de dados.';
+    }
+}
+
+$tituloPagina = $adminPage === 'inicio'
+    ? 'Administração'
+    : $adminPageTitles[$adminPage] . ' | Administração';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="h3">Administração</h1>
-    </div>
+    <?php if ($adminPage === 'inicio'): ?>
+        <section class="admin-home dashboard-page">
+            <header class="dashboard-welcome">
+                <div>
+                    <p class="dashboard-eyebrow">CONFIGURAÇÕES</p>
+                    <h1>Administração</h1>
+                    <p>Escolha uma área para gerenciar as configurações do sistema.</p>
+                </div>
+            </header>
+            <div class="module-grid" aria-label="Áreas de administração">
+                <a class="module-card module-card--orange" href="<?= htmlspecialchars($adminRoutes['usuarios'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Usuários</h2>
+                    <p>Gerencie contas, perfis de acesso e permissões da equipe.</p>
+                    <span class="module-card-action">Acessar usuários</span>
+                </a>
+                <a class="module-card module-card--amber" href="<?= htmlspecialchars($adminRoutes['taxa-servico'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Taxa de serviço</h2>
+                    <p>Configure percentuais e regras de distribuição da taxa.</p>
+                    <span class="module-card-action">Configurar taxa</span>
+                </a>
+                <a class="module-card module-card--blue" href="<?= htmlspecialchars($adminRoutes['funcionarios'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Funcionários</h2>
+                    <p>Cadastre garçons, vincule contas e consulte desempenho.</p>
+                    <span class="module-card-action">Acessar funcionários</span>
+                </a>
+                <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['mapa-mesas'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Mapeamento de mesas</h2>
+                    <p>Organize ambientes, mesas e o layout visual do salão.</p>
+                    <span class="module-card-action">Acessar mapeamento</span>
+                </a>
+            </div>
+        </section>
+    <?php else: ?>
+        <header class="admin-view-heading">
+            <div>
+                <a class="admin-back-link" href="<?= htmlspecialchars($adminRoutes['inicio'], ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Administração
+                </a>
+                <p class="dashboard-eyebrow">CONFIGURAÇÕES</p>
+                <h1><?= htmlspecialchars($adminPageTitles[$adminPage], ENT_QUOTES, 'UTF-8') ?></h1>
+                <p><?= htmlspecialchars([
+                    'usuarios' => 'Gerencie as contas e os níveis de acesso do sistema.',
+                    'taxa-servico' => 'Defina como a taxa de serviço é cobrada e distribuída.',
+                    'funcionarios' => 'Gerencie garçons, vínculos de conta e desempenho.',
+                    'mapa-mesas' => 'Configure o mapa visual e o posicionamento das mesas.'
+                ][$adminPage], ENT_QUOTES, 'UTF-8') ?></p>
+            </div>
+        </header>
+        <nav class="admin-section-nav" aria-label="Seções de administração">
+            <?php foreach ([
+                'usuarios' => ['Usuários', 'bi-people'],
+                'taxa-servico' => ['Taxa de serviço', 'bi-cash-coin'],
+                'funcionarios' => ['Funcionários', 'bi-person-lines-fill'],
+                'mapa-mesas' => ['Mapeamento de mesas', 'bi-grid-3x3-gap']
+            ] as $route => [$label, $icon]): ?>
+                <a class="admin-section-link<?= $adminPage === $route ? ' is-active' : '' ?>"
+                   href="<?= htmlspecialchars($adminRoutes[$route], ENT_QUOTES, 'UTF-8') ?>"
+                   <?= $adminPage === $route ? 'aria-current="page"' : '' ?>>
+                    <i class="bi <?= $icon ?>" aria-hidden="true"></i>
+                    <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+    <?php endif; ?>
 
     <?php if (isset($_SESSION['sucesso'])): ?>
         <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -389,6 +488,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <?php unset($_SESSION['erro']); ?>
     <?php endif; ?>
 
+    <?php if ($adminPage === 'usuarios'): ?>
     <div class="card mb-4">
         <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
             <div>
@@ -527,6 +627,9 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </div>
 
+    <?php endif; ?>
+
+    <?php if ($adminPage === 'taxa-servico'): ?>
     <div class="card mb-4">
         <div class="card-body">
             <h2 class="h5 card-title"><i class="bi bi-cash-coin" aria-hidden="true"></i> Taxa de serviço</h2>
@@ -579,6 +682,9 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </div>
 
+    <?php endif; ?>
+
+    <?php if ($adminPage === 'funcionarios'): ?>
     <!-- Card: Desempenho dos Garçons -->
     <div class="card mb-4">
         <div class="card-body">
@@ -717,11 +823,13 @@ require_once __DIR__ . '/../../includes/header.php';
     </div>
 </div>
 
-<!-- Bootstrap JS (bundle com Popper) -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="<?= PathConfig::modules('admin/') ?>admin.js?v=<?= filemtime(__DIR__ . '/admin.js') ?>"></script>
-<link rel="stylesheet" href="<?= PathConfig::modules('admin/') ?>layout-editor.css?v=<?= filemtime(__DIR__ . '/layout-editor.css') ?>">
+<?php endif; ?>
 
+<?php if (in_array($adminPage, ['usuarios', 'taxa-servico'], true)): ?>
+<script src="<?= PathConfig::modules('admin/') ?>admin.js?v=<?= filemtime(__DIR__ . '/admin.js') ?>"></script>
+<?php endif; ?>
+
+<?php if ($adminPage === 'funcionarios'): ?>
 <!-- Fetch and render performance dos garçons -->
 <script>
 function formatCurrency(v) {
@@ -857,8 +965,12 @@ function definirTituloGarcom(texto, icone) {
     titulo.replaceChildren(elementoIcone, document.createTextNode(` ${texto}`));
 }
 </script>
+<?php endif; ?>
 
-
+<?php if ($adminPage === 'mapa-mesas'): ?>
+<?php if ($tip_config_error !== ''): ?>
+    <p class="container alert alert-danger mt-3" role="alert"><?= htmlspecialchars($tip_config_error, ENT_QUOTES, 'UTF-8') ?></p>
+<?php endif; ?>
 <!-- Card: Editor de Layout do Salão -->
 <div class="card mb-4">
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
@@ -1001,5 +1113,7 @@ window.layoutEditorConfig = {
 };
 </script>
 <script src="<?= PathConfig::modules('admin/') ?>layout-editor.js?v=<?= filemtime(__DIR__ . '/layout-editor.js') ?>"></script>
+<?php endif; ?>
 
-<?php require_once '../../includes/footer.php'; ?>
+</div>
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>

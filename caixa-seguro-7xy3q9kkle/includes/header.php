@@ -92,6 +92,12 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
         </style>
     <?php endif; ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/theme.css'), ENT_QUOTES, 'UTF-8') ?>?v=2">
+    <?php if (strpos($scriptName, '/modules/admin/') !== false): ?>
+        <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('admin/admin.css'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/../modules/admin/admin.css') ?>">
+    <?php endif; ?>
+    <?php if (($adminPage ?? '') === 'mapa-mesas'): ?>
+        <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('admin/layout-editor.css'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/../modules/admin/layout-editor.css') ?>">
+    <?php endif; ?>
     <script defer src="<?= htmlspecialchars(PathConfig::url('js/theme-toggle.js'), ENT_QUOTES, 'UTF-8') ?>?v=2"></script>
     
     <script>
