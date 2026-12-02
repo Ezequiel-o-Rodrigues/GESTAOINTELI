@@ -38,6 +38,7 @@ function adminColumnExists(PDO $db, string $table, string $column): bool
 $hasGarcomUsuarioColumn = adminColumnExists($db, 'garcons', 'usuario_id');
 $hasTeamRateioColumn = adminColumnExists($db, 'usuarios', 'participa_rateio_equipe');
 $hasFuncionarioCategoriaColumn = adminColumnExists($db, 'garcons', 'categoria');
+$hasFuncionarioEmailColumn = adminColumnExists($db, 'garcons', 'email');
 $categoriasFuncionarios = [
     'cozinha' => 'Cozinha',
     'cumim' => 'Cumim',
@@ -258,27 +259,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'save_garcom') {
+            if (!$hasFuncionarioEmailColumn) {
+                throw new Exception('Execute migracao_email_funcionarios.sql antes de cadastrar ou editar funcionários.');
+            }
             if (!$hasFuncionarioCategoriaColumn) {
                 throw new Exception('Execute migracao_categoria_funcionarios.sql antes de cadastrar ou editar funcionários.');
             }
             $id = !empty($_POST['id']) ? (int)$_POST['id'] : null;
             $nome = trim($_POST['nome'] ?? '');
+            $email = trim((string) ($_POST['email'] ?? ''));
             $codigo = trim($_POST['codigo'] ?? '');
             $categoria = (string) ($_POST['categoria'] ?? '');
             $ativo = isset($_POST['ativo']) ? 1 : 0;
 
             if ($nome === '') throw new Exception('Nome é obrigatório.');
+            if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                throw new Exception('Informe um e-mail válido para o funcionário.');
+            }
             if (!array_key_exists($categoria, $categoriasFuncionarios)) {
                 throw new Exception('Selecione uma categoria válida para o funcionário.');
             }
 
             if ($id) {
-                $stmt = $db->prepare("UPDATE garcons SET nome = ?, codigo = ?, categoria = ?, ativo = ? WHERE id = ?");
-                $stmt->execute([$nome, $codigo, $categoria, $ativo, $id]);
+                $stmt = $db->prepare("UPDATE garcons SET nome = ?, email = ?, codigo = ?, categoria = ?, ativo = ? WHERE id = ?");
+                $stmt->execute([$nome, $email !== '' ? $email : null, $codigo, $categoria, $ativo, $id]);
                 $_SESSION['sucesso'] = 'Funcionário atualizado com sucesso.';
             } else {
-                $stmt = $db->prepare("INSERT INTO garcons (nome, codigo, categoria, ativo, created_at) VALUES (?, ?, ?, ?, NOW())");
-                $stmt->execute([$nome, $codigo, $categoria, $ativo]);
+                $stmt = $db->prepare("INSERT INTO garcons (nome, email, codigo, categoria, ativo, created_at) VALUES (?, ?, ?, ?, ?, NOW())");
+                $stmt->execute([$nome, $email !== '' ? $email : null, $codigo, $categoria, $ativo]);
                 $_SESSION['sucesso'] = 'Funcionário criado com sucesso.';
             }
             header('Location: ' . $adminRedirectUrl); exit;
@@ -340,7 +348,8 @@ if ($adminPage === 'funcionarios') {
     }
     $garcomUsuarioSelect = $hasGarcomUsuarioColumn ? 'usuario_id' : 'NULL AS usuario_id';
     $categoriaSelect = $hasFuncionarioCategoriaColumn ? 'categoria' : "'garcom' AS categoria";
-    $sqlFuncionarios = 'SELECT id, nome, codigo, ativo, ' . $categoriaSelect . ', '
+    $emailFuncionarioSelect = $hasFuncionarioEmailColumn ? 'email' : 'NULL AS email';
+    $sqlFuncionarios = 'SELECT id, nome, ' . $emailFuncionarioSelect . ', codigo, ativo, ' . $categoriaSelect . ', '
         . $garcomUsuarioSelect . ', created_at FROM garcons';
     $condicoesFuncionarios = [];
     $paramsFuncionarios = [];
@@ -809,6 +818,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     data-edit-funcionario
                                     data-id="<?= (int) $funcionario['id'] ?>"
                                     data-nome="<?= htmlspecialchars($funcionario['nome'], ENT_QUOTES, 'UTF-8') ?>"
+                                    data-email="<?= htmlspecialchars($funcionario['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                     data-codigo="<?= htmlspecialchars($funcionario['codigo'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                     data-categoria="<?= htmlspecialchars($funcionario['categoria'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-ativo="<?= (int) $funcionario['ativo'] ?>"
@@ -853,6 +863,11 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div class="mb-3">
                         <label for="garcom_nome" class="form-label">Nome *</label>
                         <input type="text" class="form-control" id="garcom_nome" name="nome" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="garcom_email" class="form-label">E-mail</label>
+                        <input type="email" class="form-control" id="garcom_email" name="email" maxlength="190">
                     </div>
                     
                     <div class="mb-3">
@@ -1004,6 +1019,7 @@ document.addEventListener('DOMContentLoaded', function () {
             editarGarcom(
                 this.dataset.id,
                 this.dataset.nome,
+                this.dataset.email,
                 this.dataset.codigo,
                 this.dataset.categoria,
                 this.dataset.ativo
@@ -1020,10 +1036,11 @@ function novoGarcom() {
     document.getElementById('funcionario_categoria').value = 'garcom';
 }
 
-function editarGarcom(id, nome, codigo, categoria, ativo) {
+function editarGarcom(id, nome, email, codigo, categoria, ativo) {
     definirTituloGarcom('Editar funcionário', 'bi-pencil-square');
     document.getElementById('garcom_id').value = id;
     document.getElementById('garcom_nome').value = nome;
+    document.getElementById('garcom_email').value = email || '';
     document.getElementById('garcom_codigo').value = codigo;
     document.getElementById('funcionario_categoria').value = categoria;
     document.getElementById('garcom_ativo').checked = ativo == 1;
