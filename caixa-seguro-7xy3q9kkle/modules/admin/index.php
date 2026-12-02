@@ -649,12 +649,6 @@ require_once __DIR__ . '/../../includes/header.php';
                     <p>Gerencie contas, perfis de acesso e permissões da equipe.</p>
                     <span class="module-card-action">Acessar usuários</span>
                 </a>
-                <a class="module-card module-card--blue" href="<?= htmlspecialchars($adminRoutes['rh'], ENT_QUOTES, 'UTF-8') ?>">
-                    <span class="module-card-kicker">GESTÃO DE PESSOAS</span>
-                    <h2>Recursos Humanos</h2>
-                    <p>Gerencie funcionários, metas, taxa de serviço e folhas mensais.</p>
-                    <span class="module-card-action">Acessar RH</span>
-                </a>
                 <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['mapa-mesas'], ENT_QUOTES, 'UTF-8') ?>">
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
                     <h2>Mapeamento de mesas</h2>
