@@ -1,6 +1,17 @@
 -- Cadastro de metas de vendas e registro manual de pagamentos da equipe.
 -- Execute no banco do sistema de caixa depois de migracao_normalizacao_funcionarios.sql.
 
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'funcionarios'
+     AND COLUMN_NAME = 'salario') = 0,
+  'ALTER TABLE `funcionarios` ADD COLUMN `salario` DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER `categoria`',
+  'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
 CREATE TABLE IF NOT EXISTS `metas_vendas` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `titulo` VARCHAR(100) NOT NULL,

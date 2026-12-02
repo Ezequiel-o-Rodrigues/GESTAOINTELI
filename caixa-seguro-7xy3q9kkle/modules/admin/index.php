@@ -39,6 +39,7 @@ function adminColumnExists(PDO $db, string $table, string $column): bool
 
 $hasTeamRateioColumn = adminColumnExists($db, 'usuarios', 'participa_rateio_equipe');
 $hasFuncionarioTable = adminColumnExists($db, 'funcionarios', 'id');
+$hasFuncionarioSalaryColumn = adminColumnExists($db, 'funcionarios', 'salario');
 $hasUsuarioFuncionarioColumn = adminColumnExists($db, 'usuarios', 'funcionario_id');
 $categoriasFuncionarios = [
     'cozinha' => 'Cozinha',
@@ -349,14 +350,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$hasFuncionarioTable) {
                 throw new Exception('Execute migracao_normalizacao_funcionarios.sql antes de cadastrar ou editar funcionários.');
             }
+            if (!$hasFuncionarioSalaryColumn) {
+                throw new Exception('Execute migracao_metas_pagamentos_funcionarios.sql para habilitar o salário base obrigatório.');
+            }
             $id = !empty($_POST['id']) ? (int) $_POST['id'] : null;
             $nome = trim((string) ($_POST['nome'] ?? ''));
             $email = trim((string) ($_POST['email'] ?? ''));
             $codigo = trim((string) ($_POST['codigo'] ?? ''));
             $categoria = (string) ($_POST['categoria'] ?? '');
+            $salario = trim((string) ($_POST['salario'] ?? ''));
             $ativo = isset($_POST['ativo']) ? 1 : 0;
 
             if ($nome === '') throw new Exception('Nome é obrigatório.');
+            if ($salario === '' || !is_numeric($salario) || (float) $salario < 0 || (float) $salario > 9999999999.99) {
+                throw new Exception('Informe um salário base válido, maior ou igual a zero.');
+            }
+            $salario = round((float) $salario, 2);
             if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
                 throw new Exception('Informe um e-mail válido para o funcionário.');
             }
@@ -382,14 +391,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     && (!isset($perfilPorCategoria[$categoria]) || $perfilVinculado !== $perfilPorCategoria[$categoria])) {
                     throw new Exception('Antes de alterar a categoria, ajuste ou remova a conta de acesso vinculada.');
                 }
-                $stmt = $db->prepare('UPDATE funcionarios SET nome = ?, email = ?, categoria = ?, ativo = ? WHERE id = ?');
-                $stmt->execute([$nome, $email !== '' ? $email : null, $categoria, $ativo, $id]);
+                $stmt = $db->prepare('UPDATE funcionarios SET nome = ?, email = ?, categoria = ?, salario = ?, ativo = ? WHERE id = ?');
+                $stmt->execute([$nome, $email !== '' ? $email : null, $categoria, $salario, $ativo, $id]);
             } else {
                 $stmt = $db->prepare(
-                    'INSERT INTO funcionarios (nome, email, categoria, ativo, created_at)
-                     VALUES (?, ?, ?, ?, NOW())'
+                    'INSERT INTO funcionarios (nome, email, categoria, salario, ativo, created_at)
+                     VALUES (?, ?, ?, ?, ?, NOW())'
                 );
-                $stmt->execute([$nome, $email !== '' ? $email : null, $categoria, $ativo]);
+                $stmt->execute([$nome, $email !== '' ? $email : null, $categoria, $salario, $ativo]);
                 $id = (int) $db->lastInsertId();
             }
 
@@ -504,7 +513,8 @@ if ($adminPage === 'funcionarios') {
     $funcionarios = [];
     $usuariosVinculaveis = [];
     if ($hasFuncionarioTable && $hasUsuarioFuncionarioColumn) {
-        $sqlFuncionarios = 'SELECT f.id, f.nome, f.email, f.categoria, f.ativo, f.created_at,
+        $salarioSelect = $hasFuncionarioSalaryColumn ? 'f.salario' : '0 AS salario';
+        $sqlFuncionarios = 'SELECT f.id, f.nome, f.email, f.categoria, ' . $salarioSelect . ', f.ativo, f.created_at,
                                    g.codigo, u.id AS usuario_id, u.nome AS usuario_nome,
                                    u.email AS usuario_email, u.ativo AS usuario_ativo
                             FROM funcionarios f
@@ -923,10 +933,13 @@ require_once __DIR__ . '/../../includes/header.php';
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h5 class="card-title mb-0"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Funcionários</h5>
-            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#garcomModal" onclick="novoGarcom()" <?= $hasFuncionarioTable ? '' : 'disabled' ?>><i class="bi bi-person-plus" aria-hidden="true"></i> Novo funcionário</button>
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#garcomModal" onclick="novoGarcom()" <?= $hasFuncionarioTable && $hasFuncionarioSalaryColumn ? '' : 'disabled' ?>><i class="bi bi-person-plus" aria-hidden="true"></i> Novo funcionário</button>
             </div>
         <?php if (!$hasFuncionarioTable || !$hasUsuarioFuncionarioColumn): ?>
             <p class="alert alert-warning" role="alert">Execute `migracao_normalizacao_funcionarios.sql` para habilitar o cadastro completo de funcionários e o vínculo opcional de contas.</p>
+        <?php endif; ?>
+        <?php if ($hasFuncionarioTable && !$hasFuncionarioSalaryColumn): ?>
+            <p class="alert alert-warning" role="alert">Execute `migracao_metas_pagamentos_funcionarios.sql` para habilitar o salário base obrigatório. Os funcionários existentes serão iniciados com R$ 0,00; atualize cada cadastro com o valor correto.</p>
         <?php endif; ?>
         <form method="GET" class="row g-2 align-items-end mb-3">
                 <div class="col-sm-5 col-md-4">
@@ -956,6 +969,7 @@ require_once __DIR__ . '/../../includes/header.php';
                             <th>Nome</th>
                             <th>E-mail</th>
                             <th>Categoria</th>
+                            <?php if ($hasFuncionarioSalaryColumn): ?><th>Salário base</th><?php endif; ?>
                             <th>Código</th>
                             <th>Status</th>
                             <th>Criado em</th>
@@ -966,7 +980,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <tbody>
                         <?php if (empty($funcionarios)): ?>
                         <tr>
-                            <td colspan="8" class="text-center text-muted">Nenhum funcionário encontrado.</td>
+                            <td colspan="<?= $hasFuncionarioSalaryColumn ? 9 : 8 ?>" class="text-center text-muted">Nenhum funcionário encontrado.</td>
                         </tr>
                         <?php endif; ?>
                         <?php foreach ($funcionarios as $funcionario): ?>
@@ -974,6 +988,9 @@ require_once __DIR__ . '/../../includes/header.php';
                             <td><?= htmlspecialchars($funcionario['nome'], ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars($funcionario['email'] ?? '-', ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars($categoriasFuncionarios[$funcionario['categoria']] ?? $funcionario['categoria'], ENT_QUOTES, 'UTF-8') ?></td>
+                            <?php if ($hasFuncionarioSalaryColumn): ?>
+                            <td>R$ <?= number_format((float) $funcionario['salario'], 2, ',', '.') ?></td>
+                            <?php endif; ?>
                             <td><?= htmlspecialchars($funcionario['codigo'] ?? '-', ENT_QUOTES, 'UTF-8') ?></td>
                             <td>
                                 <span class="badge bg-<?= $funcionario['ativo'] ? 'success' : 'secondary' ?>">
@@ -1017,6 +1034,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     data-email="<?= htmlspecialchars($funcionario['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                     data-codigo="<?= htmlspecialchars($funcionario['codigo'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
                                     data-categoria="<?= htmlspecialchars($funcionario['categoria'], ENT_QUOTES, 'UTF-8') ?>"
+                                    data-salario="<?= htmlspecialchars((string) $funcionario['salario'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-ativo="<?= (int) $funcionario['ativo'] ?>"
                                     data-bs-toggle="modal"
                                     data-bs-target="#garcomModal"
@@ -1065,6 +1083,12 @@ require_once __DIR__ . '/../../includes/header.php';
                         <label for="garcom_email" class="form-label">E-mail</label>
                         <input type="email" class="form-control" id="garcom_email" name="email" maxlength="190">
                     </div>
+
+                    <div class="mb-3">
+                        <label for="funcionario_salario" class="form-label">Salário base mensal (R$) *</label>
+                        <input type="number" class="form-control" id="funcionario_salario" name="salario" min="0" max="9999999999.99" step="0.01" required>
+                        <div class="form-text">Informe 0,00 se o funcionário não tiver salário fixo.</div>
+                    </div>
                     
                     <div class="mb-3">
                         <label for="garcom_codigo" class="form-label">Código (obrigatório para garçons)</label>
@@ -1087,7 +1111,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancelar</button>
-                    <button type="submit" class="btn btn-primary" <?= $hasFuncionarioTable ? '' : 'disabled' ?>><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar funcionário</button>
+                    <button type="submit" class="btn btn-primary" <?= $hasFuncionarioTable && $hasFuncionarioSalaryColumn ? '' : 'disabled' ?>><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar funcionário</button>
                 </div>
             </form>
         </div>
@@ -1219,7 +1243,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 this.dataset.email,
                 this.dataset.codigo,
                 this.dataset.categoria,
-                this.dataset.ativo
+                this.dataset.ativo,
+                this.dataset.salario
             );
         });
     });
@@ -1229,16 +1254,18 @@ function novoGarcom() {
     definirTituloGarcom('Novo funcionário', 'bi-person-plus');
     document.getElementById('garcomForm').reset();
     document.getElementById('funcionario_id').value = '';
+    document.getElementById('funcionario_salario').value = '';
     document.getElementById('garcom_ativo').checked = true;
     document.getElementById('funcionario_categoria').value = '';
     document.getElementById('garcom_codigo').required = false;
 }
 
-function editarGarcom(id, nome, email, codigo, categoria, ativo) {
+function editarGarcom(id, nome, email, codigo, categoria, ativo, salario) {
     definirTituloGarcom('Editar funcionário', 'bi-pencil-square');
     document.getElementById('funcionario_id').value = id;
     document.getElementById('garcom_nome').value = nome;
     document.getElementById('garcom_email').value = email || '';
+    document.getElementById('funcionario_salario').value = salario || '0.00';
     document.getElementById('garcom_codigo').value = codigo;
     document.getElementById('funcionario_categoria').value = categoria;
     document.getElementById('garcom_ativo').checked = ativo == 1;

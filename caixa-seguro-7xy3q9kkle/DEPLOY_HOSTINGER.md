@@ -167,7 +167,11 @@ pagamento deve ser registrado manualmente. O módulo também registra pagamentos
 manuais já efetuados e exporta relatórios em CSV. Comissões e gorjetas são
 consultadas dos valores já registrados, sem recalcular percentuais. Se a tabela
 de metas já existir, execute essa migração novamente para adicionar o escopo e
-a bonificação, preservando as metas existentes.
+a bonificação e o salário base obrigatório dos funcionários, preservando os
+dados existentes. Funcionários cadastrados antes da migração recebem salário
+base de R$ 0,00; informe o valor correto em cada cadastro. O relatório de
+comissões soma o salário base mensal, as comissões/gorjetas e as bonificações
+de metas ativas atingidas que terminam no período selecionado.
 
 ## Migrações do cardápio integrado
 

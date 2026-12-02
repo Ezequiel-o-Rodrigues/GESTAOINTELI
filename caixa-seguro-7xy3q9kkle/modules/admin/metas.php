@@ -56,6 +56,7 @@ function metasRedirect(string $tab, string $message): void
 }
 
 $hasEmployees = metasTableExists($db, 'funcionarios');
+$hasEmployeeSalary = metasColumnExists($db, 'funcionarios', 'salario');
 $hasFinanceTables = metasTableExists($db, 'metas_vendas')
     && metasTableExists($db, 'pagamentos_funcionarios');
 $hasGoalScope = metasColumnExists($db, 'metas_vendas', 'escopo')
@@ -376,18 +377,64 @@ if ($tab === 'pagamentos' && $hasFinanceTables) {
 
 $commissionRows = [];
 $commissionTotals = [
+    'salario_base' => 0.0,
     'comissao' => 0.0,
     'gorjeta_comanda' => 0.0,
     'gorjeta_garcons_turno' => 0.0,
-    'gorjeta_equipe_turno' => 0.0
+    'gorjeta_equipe_turno' => 0.0,
+    'bonificacao' => 0.0
 ];
 if ($tab === 'comissoes' && $hasCommissionSchema) {
-    $sql = "SELECT apuracao.funcionario_id, f.nome,
-                   SUM(apuracao.comissao) AS comissao,
-                   SUM(apuracao.gorjeta_comanda) AS gorjeta_comanda,
-                   SUM(apuracao.gorjeta_garcons_turno) AS gorjeta_garcons_turno,
-                   SUM(apuracao.gorjeta_equipe_turno) AS gorjeta_equipe_turno
-            FROM (
+    $salarySelect = $hasEmployeeSalary ? 'f.salario' : '0';
+    $bonusSelect = '0';
+    $params = [];
+    if ($hasGoalScope) {
+        $bonusSelect = "COALESCE((
+            SELECT SUM(m.bonus_valor)
+            FROM metas_vendas m
+            WHERE m.status = 'ativa' AND m.bonus_valor > 0
+              AND m.data_fim BETWEEN ? AND ?
+              AND (
+                  (m.escopo = 'funcionario' AND m.funcionario_id = f.id
+                   AND (
+                       SELECT COALESCE(SUM(ic.subtotal), 0)
+                       FROM itens_comanda ic
+                       JOIN comandas c ON c.id = ic.comanda_id
+                       JOIN usuarios u ON u.id = ic.garcom_usuario_id
+                       WHERE u.funcionario_id = f.id
+                         AND c.status = 'fechada'
+                         AND c.data_finalizacao >= m.data_inicio
+                         AND c.data_finalizacao < DATE_ADD(m.data_fim, INTERVAL 1 DAY)
+                         AND ic.cancelado_em IS NULL
+                   ) >= m.valor_alvo)
+                  OR
+                  (m.escopo = 'todos_garcons' AND f.categoria = 'garcom' AND f.ativo = 1
+                   AND (
+                       SELECT COALESCE(SUM(ic.subtotal), 0)
+                       FROM itens_comanda ic
+                       JOIN comandas c ON c.id = ic.comanda_id
+                       JOIN usuarios u ON u.id = ic.garcom_usuario_id
+                       WHERE u.funcionario_id = f.id
+                         AND u.ativo = 1 AND u.perfil = 'garcom'
+                         AND c.status = 'fechada'
+                         AND c.data_finalizacao >= m.data_inicio
+                         AND c.data_finalizacao < DATE_ADD(m.data_fim, INTERVAL 1 DAY)
+                         AND ic.cancelado_em IS NULL
+                   ) >= m.valor_alvo)
+              )
+        ), 0)";
+        $params = [$startDate, $endDate];
+    }
+
+    $sql = "SELECT f.id AS funcionario_id, f.nome,
+                   $salarySelect AS salario_base,
+                   $bonusSelect AS bonificacao,
+                   COALESCE(SUM(apuracao.comissao), 0) AS comissao,
+                   COALESCE(SUM(apuracao.gorjeta_comanda), 0) AS gorjeta_comanda,
+                   COALESCE(SUM(apuracao.gorjeta_garcons_turno), 0) AS gorjeta_garcons_turno,
+                   COALESCE(SUM(apuracao.gorjeta_equipe_turno), 0) AS gorjeta_equipe_turno
+            FROM funcionarios f
+            LEFT JOIN (
                 SELECT u.funcionario_id,
                        SUM(ic.comissao_valor) AS comissao,
                        0 AS gorjeta_comanda, 0 AS gorjeta_garcons_turno, 0 AS gorjeta_equipe_turno
@@ -421,15 +468,21 @@ if ($tab === 'comissoes' && $hasCommissionSchema) {
                 JOIN turnos_caixa t ON t.id = d.turno_caixa_id
                 WHERE t.data_fechamento >= ? AND t.data_fechamento < DATE_ADD(?, INTERVAL 1 DAY)
                 GROUP BY d.funcionario_id
-            ) apuracao
-            JOIN funcionarios f ON f.id = apuracao.funcionario_id
-            WHERE apuracao.funcionario_id IS NOT NULL";
-    $params = [$startDate, $endDate, $startDate, $endDate, $startDate, $endDate, $startDate, $endDate];
+            ) apuracao ON apuracao.funcionario_id = f.id";
+    $params = array_merge($params, [
+        $startDate, $endDate, $startDate, $endDate,
+        $startDate, $endDate, $startDate, $endDate
+    ]);
+    $sql .= ' WHERE 1 = 1';
     if ($employeeFilter !== '') {
-        $sql .= ' AND apuracao.funcionario_id = ?';
+        $sql .= ' AND f.id = ?';
         $params[] = (int) $employeeFilter;
     }
-    $sql .= ' GROUP BY apuracao.funcionario_id, f.nome ORDER BY f.nome';
+    $sql .= ' GROUP BY f.id, f.nome, f.categoria, f.ativo';
+    if ($hasEmployeeSalary) {
+        $sql .= ', f.salario';
+    }
+    $sql .= ' ORDER BY f.nome';
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
     $commissionRows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -465,7 +518,8 @@ if (isset($_GET['export']) && $tab === 'pagamentos' && $hasFinanceTables) {
     exit;
 }
 
-if (isset($_GET['export']) && $tab === 'comissoes' && $hasCommissionSchema) {
+if (isset($_GET['export']) && $tab === 'comissoes'
+    && $hasCommissionSchema && $hasEmployeeSalary && $hasGoalScope) {
     $output = fopen('php://output', 'wb');
     if ($output === false) {
         throw new RuntimeException('Não foi possível gerar a planilha de comissões.');
@@ -473,18 +527,22 @@ if (isset($_GET['export']) && $tab === 'comissoes' && $hasCommissionSchema) {
     header('Content-Type: text/csv; charset=UTF-8');
     header('Content-Disposition: attachment; filename="comissoes-funcionarios-' . $startDate . '-a-' . $endDate . '.csv"');
     fwrite($output, "\xEF\xBB\xBF");
-    fputcsv($output, ['Funcionário', 'Comissão por item', 'Gorjeta individual', 'Rateio garçons por turno', 'Rateio equipe por turno', 'Total registrado'], ';', '"', '\\');
+    fputcsv($output, ['Funcionário', 'Salário base mensal', 'Comissão por item', 'Gorjeta individual', 'Rateio garçons por turno', 'Rateio equipe por turno', 'Bonificação por metas', 'Total remuneração'], ';', '"', '\\');
     foreach ($commissionRows as $commission) {
-        $total = (float) $commission['comissao']
+        $total = (float) $commission['salario_base']
+            + (float) $commission['comissao']
             + (float) $commission['gorjeta_comanda']
             + (float) $commission['gorjeta_garcons_turno']
-            + (float) $commission['gorjeta_equipe_turno'];
+            + (float) $commission['gorjeta_equipe_turno']
+            + (float) $commission['bonificacao'];
         fputcsv($output, [
             metasCsvText($commission['nome']),
+            number_format((float) $commission['salario_base'], 2, ',', '.'),
             number_format((float) $commission['comissao'], 2, ',', '.'),
             number_format((float) $commission['gorjeta_comanda'], 2, ',', '.'),
             number_format((float) $commission['gorjeta_garcons_turno'], 2, ',', '.'),
             number_format((float) $commission['gorjeta_equipe_turno'], 2, ',', '.'),
+            number_format((float) $commission['bonificacao'], 2, ',', '.'),
             number_format($total, 2, ',', '.')
         ], ';', '"', '\\');
     }
@@ -856,14 +914,24 @@ require_once __DIR__ . '/../../includes/header.php';
                 O relatório precisa das migrações do motor de gorjetas, da normalização de funcionários e da comissão por item. Consulte a ordem de implantação no guia do sistema.
             </div>
         <?php endif; ?>
+        <?php if (!$hasEmployeeSalary): ?>
+            <div class="alert alert-warning" role="alert">
+                Execute <code>migracao_metas_pagamentos_funcionarios.sql</code> para habilitar o salário base no relatório.
+            </div>
+        <?php endif; ?>
+        <?php if (!$hasGoalScope): ?>
+            <div class="alert alert-warning" role="alert">
+                Atualize <code>migracao_metas_pagamentos_funcionarios.sql</code> para incluir bonificações no relatório.
+            </div>
+        <?php endif; ?>
         <section class="card shadow-sm">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div>
-                        <h2 class="h5 card-title mb-1">Comissões e gorjetas registradas</h2>
-                        <p class="text-muted mb-0">Os valores são exibidos conforme os registros existentes; não há recálculo de percentuais.</p>
+                        <h2 class="h5 card-title mb-1">Resumo de remuneração</h2>
+                        <p class="text-muted mb-0">Exibe o salário base mensal, os valores registrados no período e as bonificações de metas ativas atingidas com término no período selecionado.</p>
                     </div>
-                    <?php if ($hasCommissionSchema): ?>
+                    <?php if ($hasCommissionSchema && $hasEmployeeSalary && $hasGoalScope): ?>
                         <a class="btn btn-outline-success btn-sm" href="<?= metasEscape(PathConfig::modules('admin/metas.php?aba=comissoes&export=csv&inicio=' . rawurlencode($startDate) . '&fim=' . rawurlencode($endDate) . '&funcionario=' . rawurlencode($employeeFilter))) ?>">Exportar CSV</a>
                     <?php endif; ?>
                 </div>
@@ -884,30 +952,34 @@ require_once __DIR__ . '/../../includes/header.php';
                 </form>
                 <div class="table-responsive">
                     <table class="table table-striped align-middle">
-                        <thead><tr><th>Funcionário</th><th>Comissão por item</th><th>Gorjeta individual</th><th>Rateio garçons por turno</th><th>Rateio equipe por turno</th><th>Total registrado</th></tr></thead>
+                        <thead><tr><th>Funcionário</th><th>Salário base mensal</th><th>Comissão por item</th><th>Gorjeta individual</th><th>Rateio garçons por turno</th><th>Rateio equipe por turno</th><th>Bonificação por metas</th><th>Total remuneração</th></tr></thead>
                         <tbody>
                         <?php if (!$commissionRows): ?>
-                            <tr><td colspan="6" class="text-center text-muted">Nenhum valor registrado neste período.</td></tr>
+                            <tr><td colspan="8" class="text-center text-muted">Nenhum funcionário encontrado.</td></tr>
                         <?php endif; ?>
                         <?php foreach ($commissionRows as $commission): ?>
-                            <?php $total = (float) $commission['comissao'] + (float) $commission['gorjeta_comanda'] + (float) $commission['gorjeta_garcons_turno'] + (float) $commission['gorjeta_equipe_turno']; ?>
+                            <?php $total = (float) $commission['salario_base'] + (float) $commission['comissao'] + (float) $commission['gorjeta_comanda'] + (float) $commission['gorjeta_garcons_turno'] + (float) $commission['gorjeta_equipe_turno'] + (float) $commission['bonificacao']; ?>
                             <tr>
                                 <td><?= metasEscape($commission['nome']) ?></td>
+                                <td>R$ <?= number_format((float) $commission['salario_base'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format((float) $commission['comissao'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format((float) $commission['gorjeta_comanda'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format((float) $commission['gorjeta_garcons_turno'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format((float) $commission['gorjeta_equipe_turno'], 2, ',', '.') ?></td>
+                                <td>R$ <?= number_format((float) $commission['bonificacao'], 2, ',', '.') ?></td>
                                 <td class="fw-semibold">R$ <?= number_format($total, 2, ',', '.') ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
                         <tfoot>
                             <tr class="table-light fw-semibold">
-                                <td>Total do período</td>
+                                <td>Total exibido</td>
+                                <td>R$ <?= number_format($commissionTotals['salario_base'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format($commissionTotals['comissao'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format($commissionTotals['gorjeta_comanda'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format($commissionTotals['gorjeta_garcons_turno'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format($commissionTotals['gorjeta_equipe_turno'], 2, ',', '.') ?></td>
+                                <td>R$ <?= number_format($commissionTotals['bonificacao'], 2, ',', '.') ?></td>
                                 <td>R$ <?= number_format(array_sum($commissionTotals), 2, ',', '.') ?></td>
                             </tr>
                         </tfoot>
