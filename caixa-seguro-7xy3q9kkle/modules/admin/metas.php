@@ -216,11 +216,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new InvalidArgumentException('Informe uma descrição com até 255 caracteres.');
             }
 
-            $stmt = $db->prepare('SELECT nome FROM funcionarios WHERE id = ?');
+            $stmt = $db->prepare('SELECT nome FROM funcionarios WHERE id = ? AND ativo = 1');
             $stmt->execute([$employeeId]);
             $employeeName = $stmt->fetchColumn();
             if ($employeeName === false) {
-                throw new InvalidArgumentException('O funcionário selecionado não foi encontrado.');
+                throw new InvalidArgumentException('O funcionário selecionado não está ativo ou não foi encontrado.');
             }
 
             $stmt = $db->prepare(
@@ -277,7 +277,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $employees = [];
 if ($hasEmployees) {
-    $stmt = $db->query('SELECT id, nome, categoria, ativo FROM funcionarios ORDER BY ativo DESC, nome');
+    $stmt = $db->query('SELECT id, nome, categoria FROM funcionarios WHERE ativo = 1 ORDER BY nome');
     $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
@@ -576,9 +576,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         <select class="form-select" id="goal-employee" name="funcionario_id">
                             <option value="">Selecione</option>
                             <?php foreach ($employees as $employee): ?>
-                                <?php if ((int) $employee['ativo'] === 1): ?>
-                                    <option value="<?= (int) $employee['id'] ?>"><?= metasEscape($employee['nome']) ?></option>
-                                <?php endif; ?>
+                                <option value="<?= (int) $employee['id'] ?>"><?= metasEscape($employee['nome']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -740,7 +738,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         <select class="form-select" id="payment-employee" name="funcionario_id" required>
                             <option value="">Selecione</option>
                             <?php foreach ($employees as $employee): ?>
-                                <option value="<?= (int) $employee['id'] ?>"><?= metasEscape($employee['nome']) ?><?= (int) $employee['ativo'] === 1 ? '' : ' (inativo)' ?></option>
+                                <option value="<?= (int) $employee['id'] ?>"><?= metasEscape($employee['nome']) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
