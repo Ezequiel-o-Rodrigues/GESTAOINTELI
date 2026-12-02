@@ -43,6 +43,15 @@ body.cash-register .mini-header-inner > .dashboard-brand:focus-visible {
     text-decoration: none;
 }
 
+.cash-header-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-left: auto;
+}
+
 body.cash-register .dashboard-brand-mark {
     display: grid;
     width: 44px;
@@ -857,6 +866,10 @@ body.cash-register .btn-garcom:focus-visible {
         min-height: 64px;
         gap: 8px;
         padding: 8px 10px;
+    }
+
+    .cash-header-actions {
+        gap: 6px;
     }
 
     .mini-header-inner .dashboard-brand {

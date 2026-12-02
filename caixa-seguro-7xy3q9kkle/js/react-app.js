@@ -154,24 +154,26 @@
                         h('span', { className: 'dashboard-brand-subtitle' }, 'Atendimento e comandas')
                     )
                 ),
-                h('button', {
-                    className: 'cash-theme-toggle',
-                    type: 'button',
-                    onClick: toggleTheme,
-                    'aria-pressed': darkMode,
-                    'aria-label': darkMode ? 'Ativar modo claro' : 'Ativar modo escuro',
-                    title: darkMode ? 'Ativar modo claro' : 'Ativar modo escuro'
-                },
-                    h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
-                    h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
-                ),
-                h('a', { className: 'cash-home-link', href: root.dataset.homeUrl },
-                    h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
-                    h('span', null, 'Voltar ao início')
-                ),
-                h('a', { className: 'cash-home-link', href: root.dataset.helpUrl },
-                    h('i', { className: 'bi bi-question-circle', 'aria-hidden': 'true' }),
-                    h('span', null, 'Ajuda')
+                h('div', { className: 'cash-header-actions' },
+                    h('button', {
+                        className: 'cash-theme-toggle',
+                        type: 'button',
+                        onClick: toggleTheme,
+                        'aria-pressed': darkMode,
+                        'aria-label': darkMode ? 'Ativar modo claro' : 'Ativar modo escuro',
+                        title: darkMode ? 'Ativar modo claro' : 'Ativar modo escuro'
+                    },
+                        h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
+                        h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
+                    ),
+                    h('a', { className: 'cash-home-link', href: root.dataset.homeUrl },
+                        h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
+                        h('span', null, 'Voltar ao início')
+                    ),
+                    h('a', { className: 'cash-home-link', href: root.dataset.helpUrl },
+                        h('i', { className: 'bi bi-question-circle', 'aria-hidden': 'true' }),
+                        h('span', null, 'Ajuda')
+                    )
                 )
             )
         );
