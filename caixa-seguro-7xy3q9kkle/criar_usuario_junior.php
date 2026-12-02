@@ -1,9 +1,19 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 require_once __DIR__ . '/config/database.php';
 
-echo "<h3>Criando usuário Junior</h3>";
+echo "Criando usuário Junior\n";
 
 try {
+    $senha = getenv('JUNIOR_PASSWORD');
+    if ($senha === false || strlen($senha) < 12) {
+        throw new RuntimeException('Defina JUNIOR_PASSWORD com pelo menos 12 caracteres antes de executar este script.');
+    }
+
     $database = new Database();
     $db = $database->getConnection();
     
@@ -16,10 +26,7 @@ try {
     $check->execute();
     
     if ($check->fetch()) {
-        echo "⚠️ Usuário 'junior' já existe!<br>";
-        echo "Login: junior<br>";
-        echo "Senha: 101010<br>";
-        echo "<a href='login.php'>Ir para Login</a>";
+        echo "Usuário 'junior' já existe. Nenhuma alteração foi feita.\n";
         exit;
     }
     
@@ -27,7 +34,7 @@ try {
     $nome = 'Junior';
     $usuario = 'junior';
     $email = 'junior@sistema.com';
-    $senha = password_hash('101010', PASSWORD_DEFAULT);
+    $senhaHash = password_hash($senha, PASSWORD_DEFAULT);
     $perfil = 'admin';
     
     // Verificar se a tabela tem coluna 'usuario'
@@ -40,18 +47,12 @@ try {
     
     $query = "INSERT INTO usuarios (nome, usuario, email, senha, perfil, ativo) VALUES (?, ?, ?, ?, ?, 1)";
     $stmt = $db->prepare($query);
-    $stmt->execute([$nome, $usuario, $email, $senha, $perfil]);
+    $stmt->execute([$nome, $usuario, $email, $senhaHash, $perfil]);
     
-    echo "✅ Usuário 'junior' criado com sucesso!<br>";
-    echo "Login: <strong>junior</strong><br>";
-    echo "Senha: <strong>101010</strong><br>";
-    echo "<br><a href='login.php'>Ir para Login</a>";
+    echo "Usuário 'junior' criado com sucesso.\n";
     
 } catch (Exception $e) {
-    echo "❌ Erro: " . $e->getMessage() . "<br>";
-    echo "<br>Certifique-se de que:<br>";
-    echo "1. O XAMPP está rodando<br>";
-    echo "2. O MySQL está ativo<br>";
-    echo "3. O banco de dados está configurado corretamente<br>";
+    fwrite(STDERR, 'Erro: ' . $e->getMessage() . "\n");
+    exit(1);
 }
 ?>

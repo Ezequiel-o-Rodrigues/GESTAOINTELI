@@ -113,29 +113,35 @@ function obterBaseElegivelItens(
     PDO $db,
     int $comandaId,
     bool $caixaAdminHabilitado,
-    array $garconsElegiveis
+    array $garconsElegiveis,
+    ?array $itensPrecarregados = null
 ): array
 {
-    $stmt = $db->prepare(
-        "SELECT usuario_lancamento_id AS usuario_id,
-                usuario_lancamento_nome_snapshot AS nome,
-                usuario_lancamento_perfil_snapshot AS perfil,
-                subtotal
-         FROM itens_comanda
-         WHERE comanda_id = ? AND cancelado_em IS NULL
-         UNION ALL
-         SELECT usuario_lancamento_id AS usuario_id,
-                usuario_lancamento_nome_snapshot AS nome,
-                usuario_lancamento_perfil_snapshot AS perfil,
-                subtotal
-         FROM itens_livres
-         WHERE comanda_id = ?"
-    );
-    $stmt->execute([$comandaId, $comandaId]);
+    if ($itensPrecarregados === null) {
+        $stmt = $db->prepare(
+            "SELECT usuario_lancamento_id AS usuario_id,
+                    usuario_lancamento_nome_snapshot AS nome,
+                    usuario_lancamento_perfil_snapshot AS perfil,
+                    subtotal
+             FROM itens_comanda
+             WHERE comanda_id = ? AND cancelado_em IS NULL
+             UNION ALL
+             SELECT usuario_lancamento_id AS usuario_id,
+                    usuario_lancamento_nome_snapshot AS nome,
+                    usuario_lancamento_perfil_snapshot AS perfil,
+                    subtotal
+             FROM itens_livres
+             WHERE comanda_id = ?"
+        );
+        $stmt->execute([$comandaId, $comandaId]);
+        $itens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $itens = $itensPrecarregados;
+    }
 
     $basesGarcons = [];
     $base = 0.0;
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
+    foreach ($itens as $item) {
         if ($item['usuario_id'] === null || $item['nome'] === null || $item['perfil'] === null
             || !usuarioGeraTaxaServico((string) $item['perfil'], $caixaAdminHabilitado)) {
             continue;
@@ -189,18 +195,30 @@ function dividirValorProporcional(float $valor, array $bases): array
     return $alocacoes;
 }
 
-function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool $associarTurno = false): array
+function calcularTaxaServicoComanda(
+    PDO $db,
+    int $comandaId,
+    array $config,
+    bool $associarTurno = false,
+    ?array $comandaPrecarregada = null,
+    ?array $itensPrecarregados = null,
+    ?array $garconsElegiveisPrecarregados = null
+): array
 {
-    $stmt = $db->prepare(
-        'SELECT c.titular_usuario_id, c.usuario_abertura_id, c.garcom_usuario_id,
-                c.turno_caixa_id,
-                COALESCE(c.usuario_abertura_perfil_snapshot, u.perfil) AS perfil_abertura
-         FROM comandas c
-         LEFT JOIN usuarios u ON u.id = c.usuario_abertura_id
-         WHERE c.id = ?'
-    );
-    $stmt->execute([$comandaId]);
-    $comanda = $stmt->fetch(PDO::FETCH_ASSOC);
+    if ($comandaPrecarregada === null) {
+        $stmt = $db->prepare(
+            'SELECT c.titular_usuario_id, c.usuario_abertura_id, c.garcom_usuario_id,
+                    c.turno_caixa_id,
+                    COALESCE(c.usuario_abertura_perfil_snapshot, u.perfil) AS perfil_abertura
+             FROM comandas c
+             LEFT JOIN usuarios u ON u.id = c.usuario_abertura_id
+             WHERE c.id = ?'
+        );
+        $stmt->execute([$comandaId]);
+        $comanda = $stmt->fetch(PDO::FETCH_ASSOC);
+    } else {
+        $comanda = $comandaPrecarregada;
+    }
     if (!$comanda) {
         throw new RuntimeException('Comanda não encontrada para cálculo da taxa de serviço.');
     }
@@ -231,10 +249,17 @@ function calcularTaxaServicoComanda(PDO $db, int $comandaId, array $config, bool
         ];
     }
 
-    $garconsElegiveis = $config['waiter_rate_percent'] > 0 && $config['mode'] !== 'global'
-        ? obterFuncionariosElegiveisTaxa($db, 'garcom')
-        : [];
-    $itens = obterBaseElegivelItens($db, $comandaId, $config['cash_admin_enabled'], $garconsElegiveis);
+    $garconsElegiveis = $garconsElegiveisPrecarregados
+        ?? ($config['waiter_rate_percent'] > 0 && $config['mode'] !== 'global'
+            ? obterFuncionariosElegiveisTaxa($db, 'garcom')
+            : []);
+    $itens = obterBaseElegivelItens(
+        $db,
+        $comandaId,
+        $config['cash_admin_enabled'],
+        $garconsElegiveis,
+        $itensPrecarregados
+    );
     $base = $itens['base'];
     $totalRate = $config['waiter_rate_percent'] + $config['team_rate_percent'];
     $totalTaxaCalculada = round($base * $totalRate / 100, 2);

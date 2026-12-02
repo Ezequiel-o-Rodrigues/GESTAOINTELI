@@ -29,6 +29,7 @@
     let orders = [];
     let selectedOrder = null;
     let isLoading = false;
+    let isRefreshingOrders = false;
     const quantityTimers = new Map();
 
     const formatCurrency = (value) => `R$ ${Number(value || 0).toFixed(2).replace('.', ',')}`;
@@ -485,8 +486,23 @@
 
     filterProducts();
     loadOrders().catch((error) => showMessage(error.message, true));
+    async function refreshOrdersInBackground() {
+        if (document.visibilityState === 'hidden' || isRefreshingOrders) return;
+        isRefreshingOrders = true;
+        try {
+            await loadOrders();
+        } catch (error) {
+            showMessage(error.message, true);
+        } finally {
+            isRefreshingOrders = false;
+        }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshOrdersInBackground();
+    });
     window.setInterval(() => {
-        loadOrders().catch((error) => showMessage(error.message, true));
+        refreshOrdersInBackground();
     }, 15000);
 
     // Expõe selectOrder para o módulo MapaMesas
@@ -512,6 +528,7 @@ if (window.garcomConfig && window.garcomConfig.usarMapaMesas) {
         const nomeCancelar  = document.getElementById('mesaNomeCancelar');
         const nomeConfirmar = document.getElementById('mesaNomeConfirmar');
         if (nomeDialog) nomeDialog.hidden = true;
+        let isLoadingMap = false;
 
         function pedirNomeEAbrir(mesa) {
             nomeInput.value = '';
@@ -556,6 +573,8 @@ if (window.garcomConfig && window.garcomConfig.usarMapaMesas) {
         }
 
         async function carregarMapa() {
+            if (document.visibilityState === 'hidden' || isLoadingMap) return;
+            isLoadingMap = true;
             try {
                 const r = await fetch(cfg.mapaMesasUrl);
                 const d = await r.json();
@@ -570,6 +589,8 @@ if (window.garcomConfig && window.garcomConfig.usarMapaMesas) {
                 error.setAttribute('role', 'alert');
                 error.textContent = e.message || 'Não foi possível carregar o mapa de mesas.';
                 canvas.replaceChildren(error);
+            } finally {
+                isLoadingMap = false;
             }
         }
 
@@ -748,8 +769,13 @@ if (window.garcomConfig && window.garcomConfig.usarMapaMesas) {
         }
 
         document.getElementById('btnAtualizarMapa')?.addEventListener('click', carregarMapa);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') carregarMapa();
+        });
 
         carregarMapa();
-        setInterval(carregarMapa, 15000);
+        setInterval(() => {
+            if (document.visibilityState === 'visible') carregarMapa();
+        }, 15000);
     })();
 }
