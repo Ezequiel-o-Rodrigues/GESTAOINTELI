@@ -1293,12 +1293,17 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (!r.ok || !d.success) throw new Error(d.message || 'Não foi possível abrir a comanda.');
                     const numeroMesa = mesaParaAbrir.numero_mesa;
                     fecharDialogoNomeMesa();
+                    fecharMapaCaixa(false);
                     window.caixaSystem.comandaAtual = { id: Number(d.comanda_id) };
                     window.caixaSystem.itensComanda = [];
                     window.caixaSystem.totalComanda = 0;
                     window.caixaSystem.taxaGorjeta  = 0;
                     window.caixaSystem.totalAPagar  = 0;
                     window.caixaSystem.atualizarUIComanda();
+                    const produtosContainer = document.getElementById('produtos-container');
+                    if (produtosContainer) produtosContainer.scrollTop = 0;
+                    const buscaProdutos = document.getElementById('search-produto');
+                    if (buscaProdutos) buscaProdutos.focus();
                     if (window.comandasAbertasUI) window.comandasAbertasUI.load();
                     carregarMapaCaixa();
                     notificarCaixa(`Comanda aberta na mesa ${numeroMesa}.`, 'success');
