@@ -418,7 +418,7 @@ $deductionsByPayroll = [];
 $openTotal = 0.0;
 $paidTotal = 0.0;
 if (rhPayrollTableExists($db, 'funcionarios')) {
-    $stmt = $db->query('SELECT id, nome FROM funcionarios ORDER BY nome');
+    $stmt = $db->query('SELECT id, nome FROM funcionarios WHERE ativo = 1 ORDER BY nome');
     $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 if ($hasPayrollSchema) {
