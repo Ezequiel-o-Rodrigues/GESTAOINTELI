@@ -1,26 +1,37 @@
 .site-theme-toggle {
-    display: inline-flex;
-    min-height: 40px;
-    flex: 0 0 auto;
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 1050;
+    display: inline-grid;
+    width: 42px;
+    height: 42px;
+    padding: 0;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 0 12px;
-    border: 1px solid rgba(203, 213, 225, 0.4);
-    border-radius: 8px;
-    background: transparent;
+    border: 1px solid rgba(203, 213, 225, 0.35);
+    border-radius: 50%;
+    background: #172033;
     color: #e2e8f0;
-    font: inherit;
-    font-size: 0.875rem;
-    font-weight: 600;
     cursor: pointer;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+    transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
 }
 
 .site-theme-toggle:hover,
 .site-theme-toggle:focus-visible {
     border-color: #fb923c;
-    background: rgba(255, 255, 255, 0.08);
+    background: #263449;
     color: #fff;
+}
+
+.site-theme-toggle:hover {
+    transform: translateY(-2px);
+}
+
+.site-theme-toggle i {
+    font-size: 1.1rem;
+    line-height: 1;
 }
 
 .site-theme-toggle:focus-visible {
@@ -88,10 +99,102 @@ html.dark-theme .page-layout .form-text {
     color: #a7b3c5 !important;
 }
 
+html.dark-theme .relatorios-container {
+    color: #e2e8f0;
+}
+
+html.dark-theme .relatorios-container h2,
+html.dark-theme .relatorios-container h3,
+html.dark-theme .relatorios-container h4,
+html.dark-theme .relatorios-container label {
+    color: #e2e8f0;
+}
+
+html.dark-theme .relatorios-container .dashboard-card,
+html.dark-theme .relatorios-container .filtros-relatorios,
+html.dark-theme .relatorios-container .grafico-card,
+html.dark-theme .relatorios-container .sem-dados {
+    border-color: #334155;
+    background: #172033 !important;
+    color: #e2e8f0;
+}
+
+html.dark-theme .relatorios-container .dashboard-card h3,
+html.dark-theme .relatorios-container .dashboard-card p,
+html.dark-theme .relatorios-container .grafico-card h4,
+html.dark-theme .relatorios-container .sem-dados {
+    color: #cbd5e1;
+}
+
+html.dark-theme .relatorios-container .dashboard-card .numero {
+    color: #f8fafc;
+}
+
+html.dark-theme .relatorios-container .table {
+    --bs-table-color: #e2e8f0;
+    --bs-table-bg: #172033;
+    --bs-table-border-color: #334155;
+    --bs-table-striped-bg: #1e293b;
+    --bs-table-hover-bg: #263449;
+}
+
+html.dark-theme .relatorios-container .analise-estoque-container,
+html.dark-theme .relatorios-container .total-item,
+html.dark-theme .relatorios-container .filtros-data-container .card,
+html.dark-theme .relatorios-container .analise-footer {
+    border-color: #334155 !important;
+    background: #172033 !important;
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .relatorios-container .totais-analise {
+    background: #0f172a !important;
+}
+
+html.dark-theme .relatorios-container .total-item .total-value,
+html.dark-theme .relatorios-container .table-analise-estoque td {
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .relatorios-container .total-item .total-label,
+html.dark-theme .relatorios-container .perda-item,
+html.dark-theme .relatorios-container .perda-produto {
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .relatorios-container .perda-item {
+    border-color: #334155 !important;
+    background: #1e293b !important;
+}
+
+html.dark-theme .relatorios-container .perda-categoria {
+    color: #a7b3c5 !important;
+}
+
+html.dark-theme .relatorios-container .table-analise-estoque,
+html.dark-theme .relatorios-container .table-analise-estoque td {
+    background: #172033 !important;
+}
+
+html.dark-theme .relatorios-container .table-analise-estoque td {
+    border-color: #334155 !important;
+}
+
+html.dark-theme .relatorios-container .linha-com-perda,
+html.dark-theme .relatorios-container .alerta-item.perda {
+    background: #3b2028 !important;
+}
+
+html.dark-theme .relatorios-container .linha-sem-perda,
+html.dark-theme .relatorios-container .alerta-item.sucesso {
+    background: #17352b !important;
+}
+
 @media (max-width: 760px) {
     .site-theme-toggle {
-        min-height: 38px;
-        padding: 0 9px;
-        font-size: 0.8rem;
+        right: 12px;
+        bottom: 12px;
+        width: 40px;
+        height: 40px;
     }
 }

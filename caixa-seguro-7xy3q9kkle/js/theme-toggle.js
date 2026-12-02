@@ -23,6 +23,7 @@
             const text = button.querySelector('span');
             if (text) text.textContent = isDark ? 'Modo claro' : 'Modo escuro';
         });
+        document.dispatchEvent(new CustomEvent('site-theme-changed', { detail: { dark: isDark } }));
     }
 
     applyTheme(isDark);

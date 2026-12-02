@@ -16,8 +16,32 @@ class Relatorios {
 
     init() {
         this.inicializarGraficos();
+        this.atualizarTemaGraficos(document.documentElement.classList.contains('dark-theme'));
+        document.addEventListener('site-theme-changed', (event) => {
+            this.atualizarTemaGraficos(event.detail.dark);
+        });
         this.carregarDadosIniciais();
         this.carregarAlertasPerda();
+    }
+
+    atualizarTemaGraficos(dark) {
+        const textColor = dark ? '#cbd5e1' : '#64748b';
+        const gridColor = dark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(100, 116, 139, 0.15)';
+
+        [this.graficoVendas, this.graficoCategorias, this.graficoMensal].filter(Boolean).forEach((grafico) => {
+            grafico.options.color = textColor;
+            if (grafico.options.plugins.legend) {
+                grafico.options.plugins.legend.labels.color = textColor;
+            }
+            if (grafico.options.plugins.title) {
+                grafico.options.plugins.title.color = textColor;
+            }
+            Object.values(grafico.options.scales || {}).forEach((escala) => {
+                escala.ticks.color = textColor;
+                escala.grid.color = gridColor;
+            });
+            grafico.update('none');
+        });
     }
 
     async carregarMetricasPerdas() {
