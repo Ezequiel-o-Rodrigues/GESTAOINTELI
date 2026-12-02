@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../includes/permissions.php';
 requireModuleAccess('admin');
 require_once PathConfig::config('database.php');
+require_once __DIR__ . '/../../includes/functions.php';
 
 date_default_timezone_set('America/Sao_Paulo');
 $database = new Database();
