@@ -334,14 +334,27 @@ if ($adminPage === 'funcionarios') {
         && !array_key_exists($filtroCategoriaFuncionario, $categoriasFuncionarios)) {
         $filtroCategoriaFuncionario = 'todas';
     }
+    $filtroStatusFuncionario = (string) ($_GET['status'] ?? 'ativos');
+    if (!in_array($filtroStatusFuncionario, ['ativos', 'inativos', 'todos'], true)) {
+        $filtroStatusFuncionario = 'ativos';
+    }
     $garcomUsuarioSelect = $hasGarcomUsuarioColumn ? 'usuario_id' : 'NULL AS usuario_id';
     $categoriaSelect = $hasFuncionarioCategoriaColumn ? 'categoria' : "'garcom' AS categoria";
     $sqlFuncionarios = 'SELECT id, nome, codigo, ativo, ' . $categoriaSelect . ', '
         . $garcomUsuarioSelect . ', created_at FROM garcons';
+    $condicoesFuncionarios = [];
     $paramsFuncionarios = [];
     if ($hasFuncionarioCategoriaColumn && $filtroCategoriaFuncionario !== 'todas') {
-        $sqlFuncionarios .= ' WHERE categoria = ?';
+        $condicoesFuncionarios[] = 'categoria = ?';
         $paramsFuncionarios[] = $filtroCategoriaFuncionario;
+    }
+    if ($filtroStatusFuncionario === 'ativos') {
+        $condicoesFuncionarios[] = 'ativo = 1';
+    } elseif ($filtroStatusFuncionario === 'inativos') {
+        $condicoesFuncionarios[] = 'ativo = 0';
+    }
+    if ($condicoesFuncionarios) {
+        $sqlFuncionarios .= ' WHERE ' . implode(' AND ', $condicoesFuncionarios);
     }
     $sqlFuncionarios .= ' ORDER BY nome';
     $stmt = $db->prepare($sqlFuncionarios);
@@ -730,6 +743,14 @@ require_once __DIR__ . '/../../includes/header.php';
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div class="col-sm-5 col-md-4">
+                    <label for="filtro-status-funcionario" class="form-label">Exibir</label>
+                    <select class="form-select" id="filtro-status-funcionario" name="status" onchange="this.form.submit()">
+                        <option value="ativos" <?= $filtroStatusFuncionario === 'ativos' ? 'selected' : '' ?>>Ativos</option>
+                        <option value="inativos" <?= $filtroStatusFuncionario === 'inativos' ? 'selected' : '' ?>>Inativos (ocultos)</option>
+                        <option value="todos" <?= $filtroStatusFuncionario === 'todos' ? 'selected' : '' ?>>Todos</option>
+                    </select>
+                </div>
             </form>
             <div class="table-responsive">
                 <table class="table table-sm">
@@ -794,17 +815,14 @@ require_once __DIR__ . '/../../includes/header.php';
                                     data-bs-toggle="modal"
                                     data-bs-target="#garcomModal"
                                 ><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
-                                <form method="POST" class="d-inline" onsubmit="return confirm('Alternar status?')">
+                                <form method="POST" class="d-inline" onsubmit="return confirm('<?= $funcionario['ativo'] ? 'Excluir este funcionário da lista? O histórico será preservado.' : 'Reativar este funcionário?' ?>')">
                                     <input type="hidden" name="action" value="toggle_garcom">
                                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
                                     <input type="hidden" name="id" value="<?= (int) $funcionario['id'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-outline-warning"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> <?= $funcionario['ativo'] ? 'Desativar' : 'Ativar' ?></button>
-                                </form>
-                                <form method="POST" class="d-inline" onsubmit="return confirm('Desativar este funcionário? O histórico será preservado.')">
-                                    <input type="hidden" name="action" value="remove_garcom">
-                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                                    <input type="hidden" name="id" value="<?= (int) $funcionario['id'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash" aria-hidden="true"></i> Desativar</button>
+                                    <button type="submit" class="btn btn-sm <?= $funcionario['ativo'] ? 'btn-outline-danger' : 'btn-outline-success' ?>">
+                                        <i class="bi <?= $funcionario['ativo'] ? 'bi-trash' : 'bi-person-check' ?>" aria-hidden="true"></i>
+                                        <?= $funcionario['ativo'] ? 'Excluir da lista' : 'Reativar' ?>
+                                    </button>
                                 </form>
                             </td>
                         </tr>
