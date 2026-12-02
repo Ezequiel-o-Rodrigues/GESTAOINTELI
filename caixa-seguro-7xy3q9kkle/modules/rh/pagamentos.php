@@ -510,7 +510,7 @@ if (isset($resultMessages[$result])) {
 $tituloPagina = 'Folha mensal | Recursos Humanos';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
-<main class="container py-4">
+<main class="container py-4 payroll-page">
     <header class="admin-view-heading">
         <div>
             <a class="admin-back-link" href="<?= rhPayrollEscape(PathConfig::modules('rh/')) ?>">
@@ -580,7 +580,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <?php endif; ?>
             </div>
             <div class="table-responsive">
-                <table class="table table-striped table-sm align-middle">
+                <table class="table table-striped table-sm align-middle payroll-table">
                     <thead><tr><th>Funcionário</th><th>Salário base</th><th>Comissão</th><th>Gorjeta individual</th><th>Rateio garçons</th><th>Rateio equipe</th><th>Metas</th><th>Descontos</th><th>Líquido</th><th>Status</th><th>Ações</th></tr></thead>
                     <tbody>
                     <?php if (!$payrollRows): ?>

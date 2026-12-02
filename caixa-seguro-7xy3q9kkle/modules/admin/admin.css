@@ -71,6 +71,37 @@
     color: #c2410c;
 }
 
+.payroll-table {
+    min-width: 1120px;
+}
+
+.payroll-table th,
+.payroll-table td {
+    white-space: nowrap;
+}
+
+.payroll-table th:first-child,
+.payroll-table td:first-child {
+    min-width: 150px;
+}
+
+html.dark-theme .payroll-page .payroll-table {
+    --bs-table-color: #f1f5f9;
+    --bs-table-bg: #172033;
+    --bs-table-border-color: #475569;
+    --bs-table-striped-bg: #243248;
+    --bs-table-striped-color: #f1f5f9;
+}
+
+html.dark-theme .payroll-page .payroll-table thead th {
+    background-color: #0f172a;
+    color: #f8fafc;
+}
+
+html.dark-theme .payroll-page .payroll-table tbody td {
+    color: #e2e8f0;
+}
+
 html.dark-theme .admin-home .dashboard-welcome h1,
 html.dark-theme .admin-view-heading h1 {
     color: #f8fafc;
