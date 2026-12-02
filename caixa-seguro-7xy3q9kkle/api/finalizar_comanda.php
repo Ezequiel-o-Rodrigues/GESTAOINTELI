@@ -7,6 +7,7 @@ error_reporting(E_ALL);
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/taxa-servico.php';
+require_once __DIR__ . '/../includes/comprovante-itens.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -20,11 +21,44 @@ if (!ob_get_level()) ob_start();
 $data = json_decode(file_get_contents('php://input'), true);
 
 try {
+    $csrfToken = is_array($data) ? ($data['csrf_token'] ?? null) : null;
+    if (!is_array($data) || !isset($_SESSION['csrf_cashier'])
+        || !is_string($csrfToken)
+        || !hash_equals($_SESSION['csrf_cashier'], $csrfToken)) {
+        http_response_code(400);
+        throw new DomainException('Token de segurança inválido. Atualize a página e tente novamente.');
+    }
+
     $comanda_id = filter_var(is_array($data) ? ($data['comanda_id'] ?? null) : null, FILTER_VALIDATE_INT);
 
     if (!$comanda_id || $comanda_id < 1) {
         http_response_code(400);
         throw new Exception('Informe uma comanda válida.');
+    }
+    $pagamentos = $data['pagamentos'] ?? null;
+    if (!is_array($pagamentos) || !$pagamentos || count($pagamentos) > 5) {
+        http_response_code(400);
+        throw new DomainException('Informe de uma a cinco formas de pagamento.');
+    }
+    $formasPermitidas = ['dinheiro', 'pix', 'credito', 'debito', 'outros'];
+    $totalPagamentosCentavos = 0;
+    foreach ($pagamentos as $pagamento) {
+        if (!is_array($pagamento)
+            || !in_array($pagamento['forma_pagamento'] ?? '', $formasPermitidas, true)
+            || !isset($pagamento['valor'])
+            || !is_numeric($pagamento['valor'])
+            || !is_finite((float) $pagamento['valor'])
+            || (float) $pagamento['valor'] <= 0
+            || (float) $pagamento['valor'] > 99999999.99) {
+            http_response_code(400);
+            throw new DomainException('Uma das formas ou valores de pagamento é inválida.');
+        }
+        $valorCentavos = (int) round((float) $pagamento['valor'] * 100);
+        if (abs(((float) $pagamento['valor'] * 100) - $valorCentavos) > 0.00001) {
+            http_response_code(400);
+            throw new DomainException('Os valores de pagamento devem ter no máximo duas casas decimais.');
+        }
+        $totalPagamentosCentavos += $valorCentavos;
     }
 
     // Conectar ao banco
@@ -34,12 +68,59 @@ try {
     // Rodar transação: calcular total, atualizar comanda, registrar movimentação e baixar estoque
     $db->beginTransaction();
 
+    $stmt = $db->prepare('SELECT caixa_sessao_id FROM caixa_sessao_atual WHERE id = 1 FOR UPDATE');
+    $stmt->execute();
+    $caixaSessaoId = $stmt->fetchColumn();
+    if ($caixaSessaoId === false || $caixaSessaoId === null) {
+        http_response_code(409);
+        throw new DomainException('Abra o caixa antes de receber pagamentos e finalizar comandas.');
+    }
+    $stmt = $db->prepare("SELECT id FROM caixa_sessoes WHERE id = ? AND status = 'aberto' FOR UPDATE");
+    $stmt->execute([(int) $caixaSessaoId]);
+    if (!$stmt->fetchColumn()) {
+        http_response_code(409);
+        throw new DomainException('O caixa não está aberto para receber pagamentos.');
+    }
+
     $stmt = $db->prepare('SELECT status FROM comandas WHERE id = ? FOR UPDATE');
     $stmt->execute([(int) $comanda_id]);
     $comandaAtual = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$comandaAtual || $comandaAtual['status'] !== 'aberta') {
         http_response_code(409);
         throw new Exception('A comanda não existe ou já foi finalizada.');
+    }
+
+    $stmt = $db->prepare(
+        'SELECT produto_id, SUM(quantidade) AS quantidade
+         FROM itens_comanda
+         WHERE comanda_id = ? AND cancelado_em IS NULL
+         GROUP BY produto_id
+         ORDER BY produto_id'
+    );
+    $stmt->execute([$comanda_id]);
+    $itensPorProduto = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $produtoEstoqueStmt = $db->prepare('SELECT nome, estoque_atual FROM produtos WHERE id = ? FOR UPDATE');
+    foreach ($itensPorProduto as $itemProduto) {
+        $produtoId = (int) $itemProduto['produto_id'];
+        $quantidadeNecessaria = (int) $itemProduto['quantidade'];
+        $produtoEstoqueStmt->execute([$produtoId]);
+        $produtoEstoque = $produtoEstoqueStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$produtoEstoque) {
+            http_response_code(409);
+            throw new DomainException('Um produto da comanda não está disponível para baixa de estoque.');
+        }
+        if ((float) $produtoEstoque['estoque_atual'] < $quantidadeNecessaria) {
+            http_response_code(409);
+            throw new DomainException(
+                'Estoque insuficiente para finalizar a comanda: '
+                . $produtoEstoque['nome']
+                . ' (disponível: '
+                . $produtoEstoque['estoque_atual']
+                . ', necessário: '
+                . $quantidadeNecessaria
+                . ').'
+            );
+        }
     }
 
     // Calcular total da comanda (itens_comanda + itens_livres)
@@ -51,6 +132,17 @@ try {
     $configTaxa = obterConfiguracaoTaxaServico($db);
     $calculoTaxa = calcularTaxaServicoComanda($db, (int) $comanda_id, $configTaxa, true);
     $taxa_gorjeta = $calculoTaxa['taxa'];
+    $totalAPagarCentavos = (int) round(($total_comanda + $taxa_gorjeta) * 100);
+    if ($totalPagamentosCentavos !== $totalAPagarCentavos) {
+        http_response_code(400);
+        throw new DomainException('A soma dos pagamentos deve ser igual ao total da comanda, incluindo a taxa de serviço.');
+    }
+    $stmt = $db->prepare('SELECT id, nome FROM usuarios WHERE id = ? LIMIT 1');
+    $stmt->execute([(int) $_SESSION['usuario_id']]);
+    $usuarioPagamento = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$usuarioPagamento) {
+        throw new DomainException('Não foi possível identificar o operador do pagamento.');
+    }
 
     $stmt = $db->prepare(
         "UPDATE comandas
@@ -94,21 +186,40 @@ try {
     }
     gravarDistribuicoesComanda($db, (int) $comanda_id, $calculoTaxa, $configTaxa['mode']);
 
+    $stmtPagamento = $db->prepare(
+        'INSERT INTO comanda_pagamentos
+            (comanda_id, caixa_sessao_id, forma_pagamento, valor, usuario_id, usuario_nome_snapshot, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())'
+    );
+    foreach ($pagamentos as $pagamento) {
+        $stmtPagamento->execute([
+            (int) $comanda_id,
+            (int) $caixaSessaoId,
+            $pagamento['forma_pagamento'],
+            round((float) $pagamento['valor'], 2),
+            (int) $usuarioPagamento['id'],
+            (string) $usuarioPagamento['nome']
+        ]);
+    }
+
     // Baixar estoque: para cada item em itens_comanda, inserir movimentacao tipo 'saida' e decrementar estoque
     $stmt = $db->prepare("SELECT ic.produto_id, ic.quantidade FROM itens_comanda ic WHERE ic.comanda_id = ? AND ic.cancelado_em IS NULL");
     $stmt->execute([$comanda_id]);
     $itens = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     $mov_stmt = $db->prepare("INSERT INTO movimentacoes_estoque (produto_id, tipo, quantidade, observacao, data_movimentacao, created_at) VALUES (?, 'saida', ?, ?, NOW(), NOW())");
-    $update_prod = $db->prepare("UPDATE produtos SET estoque_atual = estoque_atual - ?, updated_at = NOW() WHERE id = ?");
+    $update_prod = $db->prepare("UPDATE produtos SET estoque_atual = estoque_atual - ?, updated_at = NOW() WHERE id = ? AND estoque_atual >= ?");
 
     foreach ($itens as $item) {
         $pid = (int)$item['produto_id'];
         $qtd = (int)$item['quantidade'];
         // registrar movimentação
         $mov_stmt->execute([$pid, $qtd, 'Venda - comanda ' . $comanda_id]);
-        // decrementar estoque (não bloqueamos negativo aqui)
-        $update_prod->execute([$qtd, $pid]);
+        $update_prod->execute([$qtd, $pid, $qtd]);
+        if ($update_prod->rowCount() !== 1) {
+            http_response_code(409);
+            throw new DomainException('O estoque mudou durante o fechamento. Atualize a comanda e tente novamente.');
+        }
     }
 
     // Gerar comprovante automaticamente
@@ -121,14 +232,11 @@ try {
             c.cliente_nome,
             c.mesa_numero,
             MAX(COALESCE(u.nome, f.nome)) as garcom_nome,
-            MAX(g.codigo) as garcom_codigo,
-            GROUP_CONCAT(CONCAT(p.nome, '|', ic.quantidade, '|', ic.preco_unitario, '|', ic.subtotal) SEPARATOR ';') as itens
+            MAX(g.codigo) as garcom_codigo
         FROM comandas c
         LEFT JOIN garcons g ON c.garcom_id = g.id
         LEFT JOIN funcionarios f ON f.id = g.funcionario_id
         LEFT JOIN usuarios u ON c.garcom_usuario_id = u.id
-        LEFT JOIN itens_comanda ic ON c.id = ic.comanda_id AND ic.cancelado_em IS NULL
-        LEFT JOIN produtos p ON ic.produto_id = p.id
         WHERE c.id = ?
         GROUP BY c.id
     ";
@@ -139,8 +247,8 @@ try {
     
     $comprovante_id = null;
     if ($comanda_data) {
-        // Gerar conteúdo do comprovante
-        $conteudo = gerarConteudoComprovante($comanda_data);
+        $itensComprovante = buscarItensComprovante($db, (int) $comanda_id);
+        $conteudo = gerarConteudoComprovante($comanda_data, $itensComprovante);
         
         // Salvar comprovante
         $query_insert = "INSERT INTO comprovantes_venda (comanda_id, conteudo, tipo) VALUES (?, ?, 'cliente')";
@@ -192,8 +300,7 @@ try {
     exit;
 }
 
-function gerarConteudoComprovante($comanda) {
-    $itens = explode(';', $comanda['itens']);
+function gerarConteudoComprovante(array $comanda, array $itens) {
     $linhas = [];
     
     // Comandos ESC/POS
@@ -227,9 +334,13 @@ function gerarConteudoComprovante($comanda) {
     
     // Itens
     foreach ($itens as $item) {
-        if (empty($item)) continue;
-        
-        list($nome, $quantidade, $preco_unitario, $subtotal) = explode('|', $item);
+        $nome = (string) ($item['descricao'] ?? 'Produto sem nome');
+        if ($item['tipo'] === 'livre') {
+            $nome = 'Avulso: ' . $nome;
+        }
+        $quantidade = (int) $item['quantidade'];
+        $preco_unitario = (float) $item['preco_unitario'];
+        $subtotal = (float) $item['subtotal'];
         
         // Formatar nome do produto
         $nome_linhas = str_split($nome, 25);

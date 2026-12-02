@@ -673,6 +673,26 @@ try {
     </div>
     <!-- CONTEÚDO PRINCIPAL - MAIS ESPAÇO PARA PRODUTOS -->
     <div class="conteudo-principal">
+        <section id="fechamento-caixa-panel" class="cash-close-panel" aria-labelledby="fechamento-caixa-title">
+            <div class="cash-close-copy">
+                <h2 id="fechamento-caixa-title"><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e conferência</h2>
+                <p id="fechamento-caixa-status" aria-live="polite">Consultando caixa...</p>
+                <p id="fechamento-caixa-resumo" class="cash-close-summary"></p>
+                <ul id="fechamento-caixa-movimentos" class="cash-close-movements" aria-label="Movimentações recentes do caixa"></ul>
+                <section id="fechamento-caixa-ultima-conferencia" class="cash-close-history" hidden aria-label="Resumo do último fechamento">
+                    <h3>Última conferência</h3>
+                    <div id="fechamento-caixa-ultima-conferencia-linhas"></div>
+                    <p id="fechamento-caixa-ultima-observacao"></p>
+                    <button type="button" class="cash-button cash-button--secondary" id="btn-imprimir-fechamento">Imprimir / Salvar PDF</button>
+                </section>
+            </div>
+            <div class="cash-close-actions">
+                <button type="button" class="cash-button cash-button--primary" id="btn-abrir-caixa" hidden>Abrir caixa</button>
+                <button type="button" class="cash-button cash-button--secondary" id="btn-movimento-caixa" hidden>Registrar movimento</button>
+                <button type="button" class="cash-button cash-button--danger" id="btn-fechar-caixa" hidden>Conferir e fechar</button>
+            </div>
+        </section>
+
         <div id="turno-caixa-panel" class="alert alert-info mb-0 flex-wrap align-items-center cash-shift-panel" hidden>
             <strong>Rateio GLOBAL:</strong>
             <span id="turno-caixa-status">Carregando turno...</span>
@@ -846,6 +866,74 @@ try {
                 </button>
             </div>
         </div>
+    </div>
+
+    <div id="modalAbrirCaixa" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="modalAbrirCaixaTitle" aria-hidden="true" style="display: none;">
+        <form id="formAbrirCaixa" class="cash-modal-card">
+            <h2 id="modalAbrirCaixaTitle" class="cash-modal-title"><i class="bi bi-safe2" aria-hidden="true"></i> Abrir caixa</h2>
+            <p class="cash-modal-description">Informe o fundo de troco contado no início deste caixa.</p>
+            <label class="cash-field-label" for="fundoInicialCaixa">Fundo inicial (R$)</label>
+            <input id="fundoInicialCaixa" class="cash-field-input" type="number" min="0" max="99999999.99" step="0.01" value="0.00" required>
+            <div class="cash-modal-actions">
+                <button type="button" class="cash-button cash-button--secondary" data-close-cash-modal="modalAbrirCaixa">Cancelar</button>
+                <button type="submit" class="cash-button cash-button--primary">Abrir caixa</button>
+            </div>
+        </form>
+    </div>
+
+    <div id="modalMovimentoCaixa" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="modalMovimentoCaixaTitle" aria-hidden="true" style="display: none;">
+        <form id="formMovimentoCaixa" class="cash-modal-card">
+            <h2 id="modalMovimentoCaixaTitle" class="cash-modal-title"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Movimento de caixa</h2>
+            <p class="cash-modal-description">Toda entrada ou retirada exige valor e motivo para auditoria.</p>
+            <label class="cash-field-label" for="tipoMovimentoCaixa">Tipo</label>
+            <select id="tipoMovimentoCaixa" class="cash-field-input" required>
+                <option value="entrada">Entrada de dinheiro</option>
+                <option value="suprimento">Suprimento de troco</option>
+                <option value="sangria">Sangria</option>
+                <option value="retirada">Retirada</option>
+                <option value="reembolso">Reembolso em dinheiro</option>
+            </select>
+            <label class="cash-field-label" for="valorMovimentoCaixa">Valor (R$)</label>
+            <input id="valorMovimentoCaixa" class="cash-field-input" type="number" min="0.01" max="99999999.99" step="0.01" required>
+            <label class="cash-field-label" for="motivoMovimentoCaixa">Motivo</label>
+            <input id="motivoMovimentoCaixa" class="cash-field-input" type="text" maxlength="255" required>
+            <div class="cash-modal-actions">
+                <button type="button" class="cash-button cash-button--secondary" data-close-cash-modal="modalMovimentoCaixa">Cancelar</button>
+                <button type="submit" class="cash-button cash-button--primary">Registrar movimento</button>
+            </div>
+        </form>
+    </div>
+
+    <div id="modalFecharCaixa" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="modalFecharCaixaTitle" aria-hidden="true" style="display: none;">
+        <form id="formFecharCaixa" class="cash-modal-card cash-modal-card--cash-close">
+            <h2 id="modalFecharCaixaTitle" class="cash-modal-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Conferir e fechar caixa</h2>
+            <p class="cash-modal-description">Confira o valor esperado com o dinheiro e os relatórios dos meios eletrônicos. O esperado fica oculto até a conferência.</p>
+            <div id="fechamento-formas" class="cash-reconciliation-list"></div>
+            <div id="fechamento-caixa-preview" class="cash-reconciliation-preview" hidden></div>
+            <label class="cash-field-label" for="observacaoFechamentoCaixa">Justificativa da sobra/falta (obrigatória se houver diferença)</label>
+            <textarea id="observacaoFechamentoCaixa" class="cash-field-input" rows="3" maxlength="500"></textarea>
+            <p id="fechamento-caixa-diferenca" class="cash-close-difference" aria-live="polite"></p>
+            <div class="cash-modal-actions">
+                <button type="button" class="cash-button cash-button--secondary" data-close-cash-modal="modalFecharCaixa">Cancelar</button>
+                <button type="button" class="cash-button cash-button--primary" id="btn-calcular-fechamento">Calcular diferença</button>
+                <button type="submit" class="cash-button cash-button--danger" id="btn-confirmar-fechamento" hidden>Confirmar fechamento</button>
+            </div>
+        </form>
+    </div>
+
+    <div id="modalPagamentoComanda" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="modalPagamentoTitle" aria-hidden="true" style="display: none;">
+        <form id="formPagamentoComanda" class="cash-modal-card">
+            <h2 id="modalPagamentoTitle" class="cash-modal-title"><i class="bi bi-credit-card" aria-hidden="true"></i> Receber pagamento</h2>
+            <p id="totalPagamentoComanda" class="cash-modal-total"></p>
+            <p class="cash-modal-description">Divida o valor entre as formas utilizadas. A soma deve corresponder ao total, incluindo a taxa de serviço.</p>
+            <div id="pagamento-comanda-linhas" class="cash-payment-list"></div>
+            <button type="button" id="btnAdicionarFormaPagamento" class="cash-button cash-button--secondary">Adicionar forma de pagamento</button>
+            <p id="pagamento-comanda-soma" class="cash-close-difference" aria-live="polite"></p>
+            <div class="cash-modal-actions">
+                <button type="button" class="cash-button cash-button--secondary" data-close-cash-modal="modalPagamentoComanda">Cancelar</button>
+                <button type="submit" class="cash-button cash-button--primary">Confirmar pagamento</button>
+            </div>
+        </form>
     </div>
 
     <!-- JavaScript do Modal -->

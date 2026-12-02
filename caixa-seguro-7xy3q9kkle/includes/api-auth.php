@@ -8,6 +8,7 @@ $endpointRoles = [
     'debug.php' => ['admin'],
     'detectar_perdas.php' => ['admin', 'estoque'],
     'finalizar_comanda.php' => ['admin', 'caixa'],
+    'fechamento_caixa.php' => ['admin', 'caixa'],
     'find_database.php' => ['admin'],
     'garcons.php' => ['admin', 'rh', 'caixa'],
     'garcom_comandas.php' => ['garcom'],
