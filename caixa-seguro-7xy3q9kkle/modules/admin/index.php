@@ -632,7 +632,7 @@ $tituloPagina = $adminPage === 'inicio'
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
-<div class="container py-4">
+<div class="container py-4<?= $isRhArea ? ' rh-module-page' : '' ?>">
     <?php if ($adminPage === 'inicio'): ?>
         <section class="admin-home dashboard-page">
             <header class="dashboard-welcome">

@@ -439,7 +439,7 @@ $tituloPagina = 'Metas e comissões | Recursos Humanos';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 
-<div class="container py-4">
+<div class="container py-4 rh-module-page">
     <header class="admin-view-heading">
         <div>
             <a class="admin-back-link" href="<?= metasEscape(PathConfig::modules('rh/')) ?>">

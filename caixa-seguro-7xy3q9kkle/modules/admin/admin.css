@@ -71,6 +71,151 @@
     color: #c2410c;
 }
 
+.rh-module-page {
+    padding-top: 1.75rem !important;
+    padding-bottom: 3rem !important;
+}
+
+.rh-module-page .admin-view-heading {
+    margin-bottom: 18px;
+}
+
+.rh-module-page .admin-view-heading h1 {
+    color: #0f172a;
+    letter-spacing: -0.025em;
+}
+
+.rh-module-page .admin-section-nav {
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.rh-module-page .nav-pills .nav-link {
+    border-radius: 9px;
+    color: #475569;
+    font-weight: 600;
+}
+
+.rh-module-page .nav-pills .nav-link:hover {
+    background: #fff7ed;
+    color: #c2410c;
+}
+
+.rh-module-page .nav-pills .nav-link.active {
+    background: #ea580c;
+    color: #fff;
+}
+
+.rh-module-page .card-header,
+.rh-module-page .modal-header,
+.rh-module-page .modal-footer {
+    border-color: #e2e8f0;
+    background: #fff;
+}
+
+.rh-module-page .card-header h2,
+.rh-module-page .card-header h5,
+.rh-module-page .card-body > .card-title {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.rh-module-page .form-label {
+    color: #334155;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.rh-module-page .form-control:not(.form-control-sm),
+.rh-module-page .form-select:not(.form-select-sm) {
+    min-height: 42px;
+    border-color: #cbd5e1;
+    border-radius: 8px;
+}
+
+.rh-module-page .form-control:focus,
+.rh-module-page .form-select:focus {
+    border-color: #ea580c;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.16);
+}
+
+.rh-module-page .btn-outline-primary {
+    border-color: #fdba74;
+    color: #c2410c;
+}
+
+.rh-module-page .btn-outline-primary:hover,
+.rh-module-page .btn-outline-primary:focus-visible {
+    border-color: #ea580c;
+    background: #ea580c;
+    color: #fff;
+}
+
+.rh-module-page .btn-outline-success {
+    border-color: #cbd5e1;
+    color: #475569;
+}
+
+.rh-module-page .btn-outline-success:hover,
+.rh-module-page .btn-outline-success:focus-visible {
+    border-color: #94a3b8;
+    background: #f8fafc;
+    color: #0f172a;
+}
+
+.rh-module-page .table:not(.payroll-table) {
+    --bs-table-bg: #fff;
+    --bs-table-color: #0f172a;
+    --bs-table-border-color: #e2e8f0;
+    --bs-table-striped-bg: #fff;
+    --bs-table-hover-bg: #f8fafc;
+}
+
+.rh-module-page .table:not(.payroll-table) thead th {
+    padding: 12px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.75rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.rh-module-page .table:not(.payroll-table) tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #fff;
+    vertical-align: middle;
+}
+
+.rh-module-page .table:not(.payroll-table) tbody tr:hover > td {
+    --bs-table-bg-state: #f8fafc;
+    background: #f8fafc;
+}
+
+.rh-module-page .table:not(.payroll-table) tfoot td {
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.rh-module-page .progress {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e2e8f0;
+}
+
+.rh-module-page .progress-bar {
+    background: #ea580c;
+}
+
+.rh-module-page .badge {
+    border-radius: 999px;
+    font-weight: 600;
+}
+
 .payroll-filter-grid {
     display: grid;
     grid-template-columns: 1fr 1fr auto;
@@ -157,6 +302,7 @@
 }
 
 .payroll-page .payroll-table tbody tr:hover > td {
+    --bs-table-bg-state: #f8fafc;
     background: #f8fafc;
 }
 
@@ -296,6 +442,7 @@ html.dark-theme .payroll-page .payroll-table tbody td {
 }
 
 html.dark-theme .payroll-page .payroll-table tbody tr:hover > td {
+    --bs-table-bg-state: #1e293b;
     background: #1e293b;
 }
 
@@ -311,6 +458,60 @@ html.dark-theme .payroll-page .payroll-net.payroll-value-zero {
 
 html.dark-theme .payroll-page .payroll-kpi-value {
     color: #f1f5f9;
+}
+
+html.dark-theme .rh-module-page .card-header,
+html.dark-theme .rh-module-page .modal-header,
+html.dark-theme .rh-module-page .modal-footer {
+    border-color: #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+html.dark-theme .rh-module-page .card-header h2,
+html.dark-theme .rh-module-page .card-header h5,
+html.dark-theme .rh-module-page .card-body > .card-title,
+html.dark-theme .rh-module-page .form-label {
+    color: #e2e8f0;
+}
+
+html.dark-theme .rh-module-page .nav-pills .nav-link {
+    color: #cbd5e1;
+}
+
+html.dark-theme .rh-module-page .nav-pills .nav-link.active {
+    background: #ea580c;
+    color: #fff;
+}
+
+html.dark-theme .rh-module-page .nav-pills .nav-link:hover:not(.active) {
+    background: #3b241b;
+    color: #fdba74;
+}
+
+html.dark-theme .rh-module-page .table:not(.payroll-table) thead th,
+html.dark-theme .rh-module-page .table:not(.payroll-table) tfoot td {
+    border-color: #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+}
+
+html.dark-theme .rh-module-page .table:not(.payroll-table) tbody td {
+    border-color: #334155;
+    background: #172033;
+    color: #e2e8f0;
+}
+
+html.dark-theme .rh-module-page .table:not(.payroll-table) tbody tr:hover > td {
+    --bs-table-bg-state: #1e293b;
+    background: #1e293b;
+}
+
+html.dark-theme .rh-module-page .form-control:not(.form-control-sm),
+html.dark-theme .rh-module-page .form-select:not(.form-select-sm) {
+    border-color: #475569;
+    background-color: #0f172a;
+    color: #e2e8f0;
 }
 
 html.dark-theme .admin-home .dashboard-welcome h1,

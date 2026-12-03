@@ -510,7 +510,7 @@ if (isset($resultMessages[$result])) {
 $tituloPagina = 'Folha mensal | Recursos Humanos';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
-<main class="container py-4 payroll-page">
+<main class="container py-4 rh-module-page payroll-page">
     <header class="admin-view-heading">
         <div>
             <a class="admin-back-link" href="<?= rhPayrollEscape(PathConfig::modules('rh/')) ?>">

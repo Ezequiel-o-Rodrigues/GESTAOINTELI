@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../includes/functions.php';
 $tituloPagina = 'Recursos Humanos';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
-<main class="container py-4">
+<main class="container py-4 rh-module-page">
     <header class="admin-view-heading">
         <div>
             <p class="dashboard-eyebrow">GESTÃO DE PESSOAS</p>

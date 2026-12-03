@@ -464,6 +464,624 @@ try {
         border: 1px solid #9ca3af !important;
     }
 }
+
+.relatorios-container {
+    max-width: 1560px !important;
+    margin: 0 auto !important;
+    padding: 28px 24px 48px !important;
+    color: #0f172a !important;
+}
+
+.relatorios-container > h2 {
+    margin: 0 0 24px !important;
+    color: #0f172a !important;
+    font-size: clamp(1.6rem, 3vw, 2rem) !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.03em !important;
+}
+
+.dashboard-cards {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)) !important;
+    gap: 16px !important;
+    margin: 0 0 24px !important;
+}
+
+.dashboard-card {
+    min-width: 0 !important;
+    padding: 20px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 4px solid #ea580c !important;
+    border-radius: 12px !important;
+    background: #fff !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+    text-align: left !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+
+.dashboard-card:nth-child(3),
+.dashboard-card:nth-child(4) {
+    border-left-color: #16a34a !important;
+}
+
+.dashboard-card.alerta {
+    border-left-color: #dc2626 !important;
+}
+
+.dashboard-card:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.09) !important;
+}
+
+.dashboard-card h3 {
+    margin: 0 0 8px !important;
+    color: #64748b !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+}
+
+.dashboard-card .numero {
+    margin: 0 0 6px !important;
+    color: #0f172a !important;
+    font-size: 1.75rem !important;
+    font-variant-numeric: tabular-nums !important;
+    font-weight: 700 !important;
+}
+
+.dashboard-card .numero.alerta {
+    color: #dc2626 !important;
+}
+
+.dashboard-card p {
+    margin: 0 !important;
+    color: #64748b !important;
+    font-size: 0.82rem !important;
+}
+
+.relatorios-section {
+    display: grid !important;
+    gap: 20px !important;
+}
+
+.filtros-relatorios,
+.resultados-relatorio,
+.grafico-card {
+    padding: 20px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #fff !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+.filtros-relatorios {
+    margin: 0 !important;
+}
+
+.filtros-relatorios h3,
+.resultados-relatorio h3,
+.grafico-card h4 {
+    margin: 0 0 16px !important;
+    color: #0f172a !important;
+    font-size: 1rem !important;
+    font-weight: 700 !important;
+}
+
+.filtros-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)) !important;
+    gap: 16px !important;
+}
+
+.filtro-group {
+    min-width: 0 !important;
+    gap: 6px !important;
+}
+
+.filtro-group label {
+    color: #475569 !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+}
+
+.filtro-group .form-input,
+.filtro-group .form-select {
+    width: 100% !important;
+    min-height: 44px !important;
+    padding: 9px 12px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    background-color: #fff !important;
+    color: #0f172a !important;
+    font: inherit !important;
+    font-size: 0.9rem !important;
+}
+
+.filtro-group .form-input:focus,
+.filtro-group .form-select:focus {
+    border-color: #ea580c !important;
+    outline: 0 !important;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.16) !important;
+}
+
+.filtro-group:last-child {
+    flex-direction: row !important;
+    align-items: flex-end !important;
+    gap: 8px !important;
+}
+
+.filtro-group:last-child > .btn,
+.filtro-group:last-child .btn-export {
+    min-height: 40px !important;
+    white-space: nowrap !important;
+}
+
+.btn-export {
+    min-width: 110px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 8px !important;
+    background: #fff !important;
+    color: #475569 !important;
+    font: inherit !important;
+    font-size: 0.875rem !important;
+    font-weight: 600 !important;
+}
+
+.btn-export:hover:not(:disabled),
+.btn-export:focus-visible:not(:disabled) {
+    border-color: #94a3b8 !important;
+    background: #f8fafc !important;
+    color: #0f172a !important;
+}
+
+.export-dropdown {
+    padding: 6px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    background: #fff !important;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14) !important;
+}
+
+.export-dropdown button {
+    border-radius: 6px !important;
+    color: #334155 !important;
+}
+
+.export-dropdown button:hover,
+.export-dropdown button:focus-visible {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+}
+
+.resultados-relatorio .table,
+.table-relatorio-gerencial,
+.table-analise-estoque {
+    --bs-table-bg: #fff !important;
+    --bs-table-color: #0f172a !important;
+    --bs-table-border-color: #e2e8f0 !important;
+    --bs-table-striped-bg: #fff !important;
+    --bs-table-hover-bg: #f8fafc !important;
+    margin-bottom: 0 !important;
+    color: #0f172a !important;
+}
+
+.resultados-relatorio .table thead th,
+.table-analise-estoque .analise-thead th {
+    padding: 12px 14px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    background: #f8fafc !important;
+    color: #64748b !important;
+    font-size: 0.75rem !important;
+    font-weight: 700 !important;
+    text-align: left !important;
+    text-shadow: none !important;
+    vertical-align: middle !important;
+}
+
+.resultados-relatorio .table tbody td,
+.table-analise-estoque tbody td {
+    padding: 12px 14px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    background: #fff !important;
+    color: #334155 !important;
+    vertical-align: middle !important;
+}
+
+.resultados-relatorio .table tbody tr:hover > td,
+.table-analise-estoque tbody tr:hover > td {
+    --bs-table-bg-state: #f8fafc !important;
+    background: #f8fafc !important;
+}
+
+.table-relatorio-gerencial .valor-numerico,
+.table-analise-estoque .numero-cell {
+    font-variant-numeric: tabular-nums !important;
+    white-space: nowrap !important;
+    text-align: right !important;
+}
+
+.table-relatorio-gerencial tfoot {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+}
+
+.sem-dados,
+.sem-dados-cell {
+    padding: 20px !important;
+    border-radius: 8px !important;
+    background: #f8fafc !important;
+    color: #64748b !important;
+    text-align: center !important;
+}
+
+.graficos-section {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)) !important;
+    gap: 16px !important;
+    margin: 0 !important;
+}
+
+.grafico-card {
+    height: 320px !important;
+}
+
+.grafico-card canvas {
+    max-width: 100% !important;
+}
+
+.analise-estoque-container {
+    overflow: hidden !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #fff !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+.analise-header {
+    padding: 18px 20px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    background: #fff !important;
+    color: #0f172a !important;
+}
+
+.analise-header h3 {
+    color: #0f172a !important;
+    font-size: 1rem !important;
+    font-weight: 700 !important;
+}
+
+.periodo-info {
+    margin-top: 8px !important;
+    padding: 7px 10px !important;
+    border-radius: 7px !important;
+    background: #f8fafc !important;
+    color: #64748b !important;
+    font-size: 0.82rem !important;
+}
+
+.totais-analise,
+.analise-footer {
+    padding: 16px 20px !important;
+    background: #f8fafc !important;
+}
+
+.totais-analise {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)) !important;
+    gap: 12px !important;
+}
+
+.total-item {
+    padding: 14px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-left: 3px solid #ea580c !important;
+    border-radius: 10px !important;
+    background: #fff !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+.total-item .total-icon {
+    color: #ea580c !important;
+}
+
+.total-item .total-value {
+    color: #0f172a !important;
+    font-size: 1.25rem !important;
+    font-variant-numeric: tabular-nums !important;
+    font-weight: 700 !important;
+}
+
+.total-item .total-value.alerta,
+.destaque-perda {
+    color: #dc2626 !important;
+}
+
+.total-item .total-label {
+    color: #64748b !important;
+}
+
+.table-analise-estoque {
+    font-size: 0.82rem !important;
+}
+
+.table-analise-estoque .positivo {
+    border-left: 0 !important;
+    background: #f0fdf4 !important;
+    color: #166534 !important;
+}
+
+.table-analise-estoque .negativo,
+.table-analise-estoque .perda {
+    border-left: 0 !important;
+    background: #fef2f2 !important;
+    color: #b91c1c !important;
+}
+
+.table-analise-estoque .teorico {
+    border-left: 0 !important;
+    background: #fff7ed !important;
+    color: #9a3412 !important;
+}
+
+.table-analise-estoque .real,
+.table-analise-estoque .faturamento {
+    border-left: 0 !important;
+    background: #f8fafc !important;
+    color: #334155 !important;
+}
+
+.linha-com-perda,
+.linha-sem-perda {
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+.linha-com-perda,
+.linha-com-perda > td {
+    border-left-color: #dc2626 !important;
+    background: #fff7f7 !important;
+}
+
+.linha-sem-perda,
+.linha-sem-perda > td {
+    border-left-color: #16a34a !important;
+    background: #fff !important;
+}
+
+.categoria-badge {
+    border: 1px solid #fed7aa !important;
+    background: #fff7ed !important;
+    color: #c2410c !important;
+}
+
+.status-badge {
+    padding: 4px 10px !important;
+    border-radius: 999px !important;
+    font-size: 0.75rem !important;
+    font-weight: 600 !important;
+}
+
+.badge-positivo {
+    border: 1px solid #bbf7d0 !important;
+    background: #f0fdf4 !important;
+    color: #166534 !important;
+}
+
+.badge-alerta {
+    border: 1px solid #fde68a !important;
+    background: #fffbeb !important;
+    color: #b45309 !important;
+}
+
+.badge-negativo {
+    border: 1px solid #fecaca !important;
+    background: #fef2f2 !important;
+    color: #b91c1c !important;
+}
+
+.analise-footer {
+    border-top: 1px solid #e2e8f0 !important;
+}
+
+.legenda-item {
+    color: #64748b !important;
+}
+
+.legenda-cor.perda {
+    border: 1px solid #fecaca !important;
+    background: #fef2f2 !important;
+}
+
+.legenda-cor.sem-perda {
+    border: 1px solid #bbf7d0 !important;
+    background: #f0fdf4 !important;
+}
+
+.filtros-data-container .card-header {
+    border-bottom: 1px solid #e2e8f0 !important;
+    background: #f8fafc !important;
+    color: #0f172a !important;
+}
+
+.filtros-data-container .form-control:focus {
+    border-color: #ea580c !important;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.16) !important;
+}
+
+.filtros-avancados {
+    margin-top: 16px !important;
+    padding: 18px !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #fff !important;
+}
+
+.filtros-grid-avancado {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)) !important;
+    align-items: end !important;
+    gap: 14px !important;
+}
+
+.filtros-grid-avancado .form-select,
+.filtros-grid-avancado .form-input {
+    min-height: 42px !important;
+    border-color: #cbd5e1 !important;
+    border-radius: 8px !important;
+}
+
+html.dark-theme .relatorios-container,
+html.dark-theme .relatorios-container > h2,
+html.dark-theme .relatorios-container h3,
+html.dark-theme .relatorios-container h4 {
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .dashboard-card,
+html.dark-theme .filtros-relatorios,
+html.dark-theme .resultados-relatorio,
+html.dark-theme .grafico-card,
+html.dark-theme .analise-estoque-container,
+html.dark-theme .total-item {
+    border-color: #334155 !important;
+    background: #172033 !important;
+}
+
+html.dark-theme .dashboard-card:not(.alerta) {
+    border-left-color: #fb923c !important;
+}
+
+html.dark-theme .dashboard-card:nth-child(3):not(.alerta),
+html.dark-theme .dashboard-card:nth-child(4):not(.alerta) {
+    border-left-color: #4ade80 !important;
+}
+
+html.dark-theme .dashboard-card.alerta {
+    border-left-color: #f87171 !important;
+}
+
+html.dark-theme .total-item {
+    border-left-color: #fb923c !important;
+}
+
+html.dark-theme .dashboard-card h3,
+html.dark-theme .dashboard-card p,
+html.dark-theme .dashboard-card .numero,
+html.dark-theme .resultados-relatorio .table tbody td,
+html.dark-theme .table-analise-estoque tbody td,
+html.dark-theme .total-item .total-value {
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .dashboard-card .numero.alerta,
+html.dark-theme .destaque-perda {
+    color: #fca5a5 !important;
+}
+
+html.dark-theme .filtro-group label {
+    color: #cbd5e1 !important;
+}
+
+html.dark-theme .filtro-group .form-input,
+html.dark-theme .filtro-group .form-select {
+    border-color: #475569 !important;
+    background: #0f172a !important;
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .export-dropdown {
+    border-color: #334155 !important;
+    background: #172033 !important;
+}
+
+html.dark-theme .export-dropdown button {
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .export-dropdown button:hover,
+html.dark-theme .export-dropdown button:focus-visible {
+    background: #263449 !important;
+}
+
+html.dark-theme .resultados-relatorio .table thead th,
+html.dark-theme .table-analise-estoque .analise-thead th,
+html.dark-theme .table-relatorio-gerencial tfoot,
+html.dark-theme .analise-header,
+html.dark-theme .periodo-info,
+html.dark-theme .totais-analise,
+html.dark-theme .analise-footer,
+html.dark-theme .filtros-data-container .card-header {
+    border-color: #334155 !important;
+    background: #1e293b !important;
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .resultados-relatorio .table tbody td,
+html.dark-theme .table-analise-estoque tbody td {
+    border-color: #334155 !important;
+    background: #172033 !important;
+}
+
+html.dark-theme .resultados-relatorio .table tbody tr:hover > td,
+html.dark-theme .table-analise-estoque tbody tr:hover > td {
+    --bs-table-bg-state: #1e293b !important;
+    background: #1e293b !important;
+}
+
+html.dark-theme .table-analise-estoque .positivo {
+    background: #14532d !important;
+    color: #bbf7d0 !important;
+}
+
+html.dark-theme .table-analise-estoque .negativo,
+html.dark-theme .table-analise-estoque .perda {
+    background: #7f1d1d !important;
+    color: #fecaca !important;
+}
+
+html.dark-theme .table-analise-estoque .teorico,
+html.dark-theme .categoria-badge {
+    background: #431407 !important;
+    color: #fdba74 !important;
+}
+
+html.dark-theme .table-analise-estoque .real,
+html.dark-theme .table-analise-estoque .faturamento {
+    background: #1e293b !important;
+    color: #e2e8f0 !important;
+}
+
+html.dark-theme .filtros-avancados {
+    border-color: #334155 !important;
+    background: #172033 !important;
+}
+
+html.dark-theme .filtros-grid-avancado .form-select,
+html.dark-theme .filtros-grid-avancado .form-input {
+    border-color: #475569 !important;
+    background: #0f172a !important;
+    color: #e2e8f0 !important;
+}
+
+@media (max-width: 700px) {
+    .relatorios-container {
+        padding: 20px 14px 32px !important;
+    }
+
+    .dashboard-cards,
+    .filtros-grid,
+    .graficos-section {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    .filtro-group:last-child {
+        flex-wrap: wrap !important;
+    }
+
+    .grafico-card {
+        height: 280px !important;
+    }
+
+    .analise-header,
+    .analise-footer {
+        padding: 14px !important;
+    }
+}
 </style>
 
 <?php require_once '../../includes/footer.php'; ?>
