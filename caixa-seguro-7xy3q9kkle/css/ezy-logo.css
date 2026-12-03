@@ -8,8 +8,8 @@
 
 .brand-logo__image {
     display: block;
-    width: 220px;
-    height: auto;
+    width: auto;
+    height: 64px;
 }
 
 .brand-logo__tenant {

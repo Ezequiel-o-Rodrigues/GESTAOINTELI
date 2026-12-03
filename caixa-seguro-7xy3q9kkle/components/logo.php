@@ -8,8 +8,8 @@ $nomeEstabelecimento = $nomeEstabelecimento ?? '';
         class="brand-logo__image"
         src="<?= htmlspecialchars(PathConfig::url('assets/ezy-tables-logo.png'), ENT_QUOTES, 'UTF-8') ?>"
         alt="Ezy'Tables by EzzeDev's"
-        width="900"
-        height="506"
+        width="724"
+        height="256"
     >
     <?php if (trim((string) $nomeEstabelecimento) !== ''): ?>
         <span class="brand-logo__tenant"><?= htmlspecialchars($nomeEstabelecimento, ENT_QUOTES, 'UTF-8') ?></span>

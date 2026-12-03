@@ -29,7 +29,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/ezy-logo.css'), ENT_QUOTES, 'UTF-8') ?>?v=1">
+    <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/ezy-logo.css'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/../css/ezy-logo.css') ?>">
     <?php if ($paginaAjuda): ?>
         <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/support-widget.css'), ENT_QUOTES, 'UTF-8') ?>?v=1">
         <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('ajuda/ajuda.css'), ENT_QUOTES, 'UTF-8') ?>?v=1">
