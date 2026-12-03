@@ -16,28 +16,28 @@ $fim_semana = date('Y-m-d');
 // Dados para o dashboard - foco na semana
 try {
     // Vendas da semana
-    $query_semana = "SELECT 
+    $query_semana = "SELECT
         COUNT(*) as vendas_semana,
         COALESCE(SUM(valor_total), 0) as faturamento_semana,
         COALESCE(AVG(valor_total), 0) as ticket_medio_semana
-        FROM comandas 
-        WHERE status = 'fechada' 
+        FROM comandas
+        WHERE status = 'fechada'
         AND DATE(data_venda) BETWEEN :inicio_semana AND :fim_semana";
-    
+
     $stmt_semana = $db->prepare($query_semana);
     $stmt_semana->bindParam(':inicio_semana', $inicio_semana);
     $stmt_semana->bindParam(':fim_semana', $fim_semana);
     $stmt_semana->execute();
     $dashboard_semana = $stmt_semana->fetch(PDO::FETCH_ASSOC);
-    
+
     // Alertas de estoque
     $query_estoque = "SELECT COUNT(*) as alertas_estoque FROM produtos WHERE estoque_atual <= estoque_minimo AND ativo = 1";
     $stmt_estoque = $db->prepare($query_estoque);
     $stmt_estoque->execute();
     $alertas_estoque = $stmt_estoque->fetch(PDO::FETCH_ASSOC);
-    
+
     $dashboard = array_merge($dashboard_semana, $alertas_estoque);
-    
+
 } catch (Exception $e) {
     $dashboard = [
         'vendas_semana' => 0,
@@ -50,7 +50,7 @@ try {
 // Produtos mais vendidos (da semana)
 try {
     $query_top_produtos = "
-        SELECT 
+        SELECT
             p.nome,
             cat.nome as categoria,
             SUM(ic.quantidade) as total_vendido,
@@ -65,7 +65,7 @@ try {
         GROUP BY p.id
         ORDER BY total_vendido DESC
         LIMIT 10";
-    
+
     $stmt_top_produtos = $db->prepare($query_top_produtos);
     $stmt_top_produtos->bindParam(':inicio_semana', $inicio_semana);
     $stmt_top_produtos->bindParam(':fim_semana', $fim_semana);
@@ -75,126 +75,6 @@ try {
     $top_produtos = [];
 }
 ?>
-
-<div class="relatorios-container">
-    <h2>Relatórios e Analytics</h2>
-    
-    <div class="dashboard-cards">
-        <div class="dashboard-card">
-            <h3>Vendas dessa semana</h3>
-            <div class="numero"><?= $dashboard['vendas_semana'] ?? 0 ?></div>
-            <p>Comandas fechadas</p>
-        </div>
-        
-        <div class="dashboard-card">
-            <h3>Faturamento dessa semana</h3>
-            <div class="numero"><?= formatarMoeda($dashboard['faturamento_semana'] ?? 0) ?></div>
-            <p>Valor total vendido</p>
-        </div>
-        
-        <div class="dashboard-card <?= ($dashboard['alertas_estoque'] ?? 0) > 0 ? 'alerta' : '' ?>">
-            <h3>Alertas Estoque</h3>
-            <div class="numero <?= ($dashboard['alertas_estoque'] ?? 0) > 0 ? 'alerta' : '' ?>">
-                <?= $dashboard['alertas_estoque'] ?? 0 ?>
-            </div>
-            <p>Produtos com estoque baixo</p>
-        </div>
-        
-    </div>
-
-
-
-    <div class="relatorios-section">
-        <div class="filtros-relatorios">
-            <h3>Filtrar Relatórios</h3>
-            <div class="filtros-grid">
-                <div class="filtro-group">
-                    <label>Data Início:</label>
-                    <input type="date" id="data-inicio" class="form-input" value="<?= date('Y-m-01') ?>">
-                </div>
-                <div class="filtro-group">
-                    <label>Data Fim:</label>
-                    <input type="date" id="data-fim" class="form-input" value="<?= date('Y-m-d') ?>">
-                </div>
-                <div class="filtro-group">
-                    <label>Tipo de Relatório:</label>
-                    <select id="tipo-relatorio" class="form-select">
-                        <optgroup label="Financeiro e caixa">
-                            <option value="vendas_periodo">Vendas por Período</option>
-                            <option value="fechamento_turnos">Fechamento de Caixa por Turno</option>
-                            <option value="itens_avulsos">Auditoria de Itens Livres / Avulsos</option>
-                            <option value="metas_vendas">Atingimento de Metas</option>
-                        </optgroup>
-                        <optgroup label="Cardápio e operação">
-                            <option value="engenharia_cardapio">Matriz de Rentabilidade</option>
-                            <option value="giro_mesas_horarios">Ticket Médio e Horários de Pico</option>
-                        </optgroup>
-                        <optgroup label="Equipe e gorjetas">
-                            <option value="repasse_gorjetas">Distribuição de Gorjetas</option>
-                            <option value="desempenho_garcons">Desempenho de Garçons</option>
-                        </optgroup>
-                    </select>
-                </div>
-                <div class="filtro-group">
-                    <button class="btn btn-primary" type="button" onclick="gerarRelatorio()">Gerar Relatório</button>
-                    <div class="export-menu">
-                        <button class="btn btn-export" id="btn-exportar-relatorio" type="button" onclick="alternarMenuExportacao(event)" disabled aria-haspopup="true" aria-expanded="false">
-                            Exportar
-                        </button>
-                        <div class="export-dropdown" id="menu-exportar-relatorio" hidden>
-                            <button type="button" onclick="exportarRelatorio('csv')">Exportar CSV / Excel</button>
-                            <button type="button" onclick="exportarRelatorio('pdf')">Imprimir / Salvar PDF</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="resultados-relatorio">
-            <h3>Produtos Mais Vendidos da Semana (Top 10)</h3>
-            <?php if (count($top_produtos) > 0): ?>
-            <div class="table-responsive">
-                <table class="table">
-                    <thead>
-                        <tr>
-                            <th>Produto</th>
-                            <th>Categoria</th>
-                            <th>Quantidade</th>
-                            <th>Valor Total</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach($top_produtos as $produto): ?>
-                        <tr>
-                            <td><?= htmlspecialchars($produto['nome']) ?></td>
-                            <td><?= htmlspecialchars($produto['categoria']) ?></td>
-                            <td><?= $produto['total_vendido'] ?></td>
-                            <td><?= formatarMoeda($produto['valor_total_vendido']) ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-            <?php else: ?>
-            <div class="sem-dados">Nenhuma venda registrada nesta semana</div>
-            <?php endif; ?>
-        </div>
-
-        <div class="graficos-section">
-            <div class="grafico-card">
-                <h4>Vendas por Dia (Últimos 7 dias)</h4>
-                <canvas id="grafico-vendas"></canvas>
-            </div>
-            <div class="grafico-card">
-                <h4>Top Categorias</h4>
-                <canvas id="grafico-categorias"></canvas>
-            </div>
-        </div>
-    </div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="relatorios.js?v=<?= time() ?>"></script>
 
 <style>
 .dashboard-cards {
@@ -1052,5 +932,128 @@ html.dark-theme .filtros-grid-avancado .form-input {
     }
 }
 </style>
+
+
+<div class="relatorios-container">
+    <h2>Relatórios e Analytics</h2>
+
+    <div class="dashboard-cards">
+        <div class="dashboard-card">
+            <h3>Vendas dessa semana</h3>
+            <div class="numero"><?= $dashboard['vendas_semana'] ?? 0 ?></div>
+            <p>Comandas fechadas</p>
+        </div>
+
+        <div class="dashboard-card">
+            <h3>Faturamento dessa semana</h3>
+            <div class="numero"><?= formatarMoeda($dashboard['faturamento_semana'] ?? 0) ?></div>
+            <p>Valor total vendido</p>
+        </div>
+
+        <div class="dashboard-card <?= ($dashboard['alertas_estoque'] ?? 0) > 0 ? 'alerta' : '' ?>">
+            <h3>Alertas Estoque</h3>
+            <div class="numero <?= ($dashboard['alertas_estoque'] ?? 0) > 0 ? 'alerta' : '' ?>">
+                <?= $dashboard['alertas_estoque'] ?? 0 ?>
+            </div>
+            <p>Produtos com estoque baixo</p>
+        </div>
+
+    </div>
+
+
+
+    <div class="relatorios-section">
+        <div class="filtros-relatorios">
+            <h3>Filtrar Relatórios</h3>
+            <div class="filtros-grid">
+                <div class="filtro-group">
+                    <label>Data Início:</label>
+                    <input type="date" id="data-inicio" class="form-input" value="<?= date('Y-m-01') ?>">
+                </div>
+                <div class="filtro-group">
+                    <label>Data Fim:</label>
+                    <input type="date" id="data-fim" class="form-input" value="<?= date('Y-m-d') ?>">
+                </div>
+                <div class="filtro-group">
+                    <label>Tipo de Relatório:</label>
+                    <select id="tipo-relatorio" class="form-select">
+                        <optgroup label="Financeiro e caixa">
+                            <option value="vendas_periodo">Vendas por Período</option>
+                            <option value="fechamento_turnos">Fechamento de Caixa por Turno</option>
+                            <option value="itens_avulsos">Auditoria de Itens Livres / Avulsos</option>
+                            <option value="metas_vendas">Atingimento de Metas</option>
+                        </optgroup>
+                        <optgroup label="Cardápio e operação">
+                            <option value="engenharia_cardapio">Matriz de Rentabilidade</option>
+                            <option value="giro_mesas_horarios">Ticket Médio e Horários de Pico</option>
+                        </optgroup>
+                        <optgroup label="Equipe e gorjetas">
+                            <option value="repasse_gorjetas">Distribuição de Gorjetas</option>
+                            <option value="desempenho_garcons">Desempenho de Garçons</option>
+                        </optgroup>
+                    </select>
+                </div>
+                <div class="filtro-group">
+                    <button class="btn btn-primary" type="button" onclick="gerarRelatorio()">Gerar Relatório</button>
+                    <div class="export-menu">
+                        <button class="btn btn-export" id="btn-exportar-relatorio" type="button" onclick="alternarMenuExportacao(event)" disabled aria-haspopup="true" aria-expanded="false">
+                            Exportar
+                        </button>
+                        <div class="export-dropdown" id="menu-exportar-relatorio" hidden>
+                            <button type="button" onclick="exportarRelatorio('csv')">Exportar CSV / Excel</button>
+                            <button type="button" onclick="exportarRelatorio('pdf')">Imprimir / Salvar PDF</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="resultados-relatorio">
+            <h3>Produtos Mais Vendidos da Semana (Top 10)</h3>
+            <?php if (count($top_produtos) > 0): ?>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Produto</th>
+                            <th>Categoria</th>
+                            <th>Quantidade</th>
+                            <th>Valor Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach($top_produtos as $produto): ?>
+                        <tr>
+                            <td><?= htmlspecialchars($produto['nome']) ?></td>
+                            <td><?= htmlspecialchars($produto['categoria']) ?></td>
+                            <td><?= $produto['total_vendido'] ?></td>
+                            <td><?= formatarMoeda($produto['valor_total_vendido']) ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php else: ?>
+            <div class="sem-dados">Nenhuma venda registrada nesta semana</div>
+            <?php endif; ?>
+        </div>
+
+        <div class="graficos-section">
+            <div class="grafico-card">
+                <h4>Vendas por Dia (Últimos 7 dias)</h4>
+                <canvas id="grafico-vendas"></canvas>
+            </div>
+            <div class="grafico-card">
+                <h4>Top Categorias</h4>
+                <canvas id="grafico-categorias"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="relatorios.js?v=<?= time() ?>"></script>
+
+
 
 <?php require_once '../../includes/footer.php'; ?>
