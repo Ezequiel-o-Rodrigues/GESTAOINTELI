@@ -6,7 +6,7 @@ $usuarioLogado = isset($_SESSION['usuario_logado']) && $_SESSION['usuario_logado
 
     <footer class="footer">
         <div class="dashboard-footer-inner">
-            <p class="mb-0">&copy; <?= date('Y') ?> Sistema Restaurante - Espetinho do Júnior</p>
+            <p class="mb-0">&copy; <?= date('Y') ?> Ezy Tables</p>
             <?php if ($usuarioLogado): ?>
             <small class="dashboard-footer-user">
                 Usuário: <?= htmlspecialchars($_SESSION['usuario_nome'] ?? '') ?> | 

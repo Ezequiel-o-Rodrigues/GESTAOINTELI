@@ -4,7 +4,7 @@ require_once __DIR__ . '/../../includes/permissions.php';
 requireModuleAccess('ajuda');
 require_once __DIR__ . '/../../includes/functions.php';
 
-$tituloPagina = 'Central de ajuda | Sistema Restaurante';
+$tituloPagina = 'Central de ajuda | Ezy Tables';
 require_once __DIR__ . '/../../includes/header.php';
 $perfil = currentUserRole();
 ?>

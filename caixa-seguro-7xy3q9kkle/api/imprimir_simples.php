@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         // GERAR COMPROVANTE SIMPLES - SEM GORJETA
         $linhas = [];
-        $linhas[] = "ESPETINHO DO JUNIOR";
+        $linhas[] = "EZY TABLES";
         $linhas[] = "-------------------";
         $linhas[] = "Comanda: #" . $comanda['comanda_id'];
         $linhas[] = "Data: " . date('d/m/Y H:i');

@@ -9,7 +9,7 @@ $usuarioNome = $_SESSION['usuario_nome'] ?? '';
 $usuarioEmail = $_SESSION['usuario_email'] ?? '';
 $usuarioPerfil = $_SESSION['usuario_perfil'] ?? '';
 $nomeEstabelecimento = $nomeEstabelecimento ?? ($_SESSION['nome_estabelecimento'] ?? '');
-$tituloPagina = $tituloPagina ?? 'Sistema Restaurante';
+$tituloPagina = $tituloPagina ?? 'Ezy Tables';
 $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
 $paginaInicio = rtrim(dirname($scriptName), '/.') === rtrim(PathConfig::url(), '/');
 $paginaAjuda = strpos($scriptName, '/modules/ajuda/') !== false;

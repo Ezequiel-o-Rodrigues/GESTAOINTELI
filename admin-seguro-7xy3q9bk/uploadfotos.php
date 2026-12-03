@@ -177,7 +177,7 @@ $tipos = ['espetos', 'porcoes', 'bebidas', 'cervejas', 'opcoes_buffet'];
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Upload de Imagens - Cardápio JNR</title>
+    <title>Upload de Imagens - Ezy Tables</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
@@ -456,7 +456,7 @@ $tipos = ['espetos', 'porcoes', 'bebidas', 'cervejas', 'opcoes_buffet'];
 <body>
     <div class="container">
         <div class="header">
-            <h1 class="page-title">Upload de imagens - Cardápio JNR</h1>
+            <h1 class="page-title">Upload de imagens - Ezy Tables</h1>
         </div>
         
         <?php if ($msg): ?>

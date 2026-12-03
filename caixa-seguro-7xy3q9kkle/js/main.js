@@ -79,5 +79,5 @@ class SistemaRestaurante {
 // Inicializar sistema quando DOM estiver pronto
 document.addEventListener('DOMContentLoaded', function() {
     window.sistema = new SistemaRestaurante();
-    console.log('Sistema Restaurante inicializado');
+    console.log('Ezy Tables inicializado');
 });

@@ -8,7 +8,7 @@ require_once __DIR__ . '/includes/auth.php';
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Controle do Restaurante - Cardápio JNR</title>
+    <title>Controle do Restaurante - Ezy Tables</title>
     <style>
        :root {
             --bg-dark: #1a1a2e;
@@ -199,7 +199,7 @@ require_once __DIR__ . '/includes/auth.php';
 </div>
     <div class="container">
         <div class="header">
-            <h1 class="page-title">Controle do Cardápio JNR</h1>
+            <h1 class="page-title">Controle do Cardápio - Ezy Tables</h1>
         </div>
         <header class="header">
             <div class="container header-container">

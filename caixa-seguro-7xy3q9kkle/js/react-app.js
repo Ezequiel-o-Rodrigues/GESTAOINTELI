@@ -44,11 +44,13 @@
         const cardapio = root.dataset.cardapio === 'true';
 
         return h('main', { className: 'login-page' },
-            h('section', { className: 'login-card', 'aria-labelledby': 'login-title' },
+            h('section', { className: 'login-card', 'aria-label': 'Entrar no Ezy Tables' },
                 h('div', { className: 'login-brand' },
-                    h('span', { className: 'login-brand-mark', 'aria-hidden': 'true' }, 'G'),
-                    h('p', { className: 'login-eyebrow' }, 'GESTÃO RESTAURANTE'),
-                    h('h1', { id: 'login-title' }, 'GestãoInteli JNR'),
+                    h('img', {
+                        className: 'login-brand-logo',
+                        src: root.dataset.logoUrl,
+                        alt: 'Ezy Tables by EzzeDev’s'
+                    }),
                     h('p', null, 'Acesse sua operação com segurança.')
                 ),
                 h('div', { className: 'login-content' },

@@ -88,7 +88,7 @@ function gerarComprovanteLimpo(array $comanda, array $itens) {
     $linhas = [];
     
     // Cabeçalho SIMPLES
-    $linhas[] = "ESPETINHO DO JUNIOR";
+    $linhas[] = "EZY TABLES";
     $linhas[] = "-------------------------------";
     $linhas[] = "Comanda: #" . $comanda['comanda_id'];
     $linhas[] = "Data: " . date('d/m/Y H:i', strtotime($comanda['data_venda']));

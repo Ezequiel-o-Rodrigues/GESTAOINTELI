@@ -106,7 +106,7 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Caixa - Sistema Restaurante</title>
+    <title>Caixa - Ezy Tables</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/style.css'), ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1497,7 +1497,7 @@ setTimeout(function() {
                     const texto = conteudo.replace(/\x1B\[[0-9;]*[A-Za-z]/g, '').replace(/\x0A/g, '\n');
                     const janela = window.open('', '_blank', 'width=400,height=600');
                     if (janela) {
-                        janela.document.write('<h3>Espetinho do Junior</h3><pre>' + texto + '</pre><button onclick="window.print()">Imprimir</button>');
+                        janela.document.write('<h3>Ezy Tables</h3><pre>' + texto + '</pre><button onclick="window.print()">Imprimir</button>');
                         janela.document.close();
                     }
                     return Promise.resolve({success: true, message: 'Comprovante aberto!'});

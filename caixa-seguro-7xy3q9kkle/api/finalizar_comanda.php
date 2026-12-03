@@ -312,7 +312,7 @@ function gerarConteudoComprovante(array $comanda, array $itens) {
     $cut = "\x1B\x69"; // Partial cut
     
     // Cabeçalho
-    $linhas[] = $reset . $center . $bold_on . "ESPETINHO DO JUNIOR" . $bold_off . $left;
+    $linhas[] = $reset . $center . $bold_on . "EZY TABLES" . $bold_off . $left;
     $linhas[] = str_repeat("-", 48);
     $linhas[] = "Comanda: #" . $comanda['comanda_id'];
     $linhas[] = "Data: " . date('d/m/Y H:i', strtotime($comanda['data_venda']));

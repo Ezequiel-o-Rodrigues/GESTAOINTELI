@@ -50,14 +50,14 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f8fafc">
-    <title>Garçom | GestãoInteli</title>
+    <title>Garçom | Ezy Tables</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('garcom/garcom.css'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/garcom.css') ?>">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
 </head>
 <body class="waiter-app">
     <header class="waiter-header">
         <div>
-            <p class="waiter-eyebrow">ESPETINHO DO JÚNIOR</p>
+            <p class="waiter-eyebrow">EZY TABLES</p>
             <h1>Atendimento</h1>
         </div>
         <div class="waiter-account">
