@@ -18,25 +18,40 @@ if (!isset($_SESSION['csrf_produto'])) {
 $database = new Database();
 $db = $database->getConnection();
 
-// Processar registro de inventário ANTES do header
+// Processar ajuste de saldo antes de renderizar a página.
 $action = $_POST['action'] ?? '';
-if ($action == 'registrar_inventario') {
+if ($action === 'ajustar_saldo') {
     try {
-        $produto_id = $_POST['produto_id'];
-        $quantidade_fisica = $_POST['quantidade_fisica'];
-        $observacao = $_POST['observacao'];
-        $usuario_id = $_SESSION['usuario_id'] ?? 1;
-        
-        // Chamar a stored procedure
-        $stmt = $db->prepare("CALL registrar_inventario_estoque(?, ?, ?, ?)");
-        $stmt->execute([$produto_id, $quantidade_fisica, $observacao, $usuario_id]);
-        
-        $_SESSION['sucesso'] = "Inventário registrado com sucesso! Estoque atualizado.";
+        $csrfToken = (string) ($_POST['csrf_token'] ?? '');
+        $produtoId = filter_var($_POST['produto_id'] ?? null, FILTER_VALIDATE_INT);
+        $saldoContado = filter_var($_POST['saldo_contado'] ?? null, FILTER_VALIDATE_INT);
+
+        if (!hash_equals($_SESSION['csrf_produto'], $csrfToken)) {
+            throw new RuntimeException('A sessão expirou. Atualize a página e tente novamente.');
+        }
+        if ($produtoId === false || $produtoId < 1 || $saldoContado === false || $saldoContado < 0) {
+            throw new InvalidArgumentException('Selecione um produto e informe um saldo contado válido.');
+        }
+
+        $db->beginTransaction();
+        $stmt = $db->prepare('SELECT id FROM produtos WHERE id = ? AND ativo = 1 FOR UPDATE');
+        $stmt->execute([$produtoId]);
+        if (!$stmt->fetchColumn()) {
+            throw new RuntimeException('O produto selecionado não está disponível.');
+        }
+
+        $stmt = $db->prepare('UPDATE produtos SET estoque_atual = ?, updated_at = NOW() WHERE id = ?');
+        $stmt->execute([$saldoContado, $produtoId]);
+        $db->commit();
+
+        $_SESSION['sucesso'] = 'Saldo atualizado com sucesso.';
         header('Location: index.php');
         exit();
-        
     } catch (Exception $e) {
-        $_SESSION['erro'] = "Erro ao registrar inventário: " . $e->getMessage();
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        $_SESSION['erro'] = 'Não foi possível atualizar o saldo: ' . $e->getMessage();
         header('Location: index.php');
         exit();
     }
@@ -72,7 +87,7 @@ $alertas_aviso = [];
 $alertas_count = 0;
 
 foreach ($produtos as $produto) {
-    if ($produto['estoque_atual'] == 0) {
+    if ($produto['estoque_atual'] <= 0) {
         $alertas_criticos[] = $produto;
         $alertas_count++;
     } elseif ($produto['estoque_atual'] <= $produto['estoque_minimo']) {
@@ -111,7 +126,7 @@ $stockReactCategories = array_map(static function ($categoria) {
                 </h1>
                 <div>
                     <button class="btn btn-primary" onclick="estoqueManager.showProductModal()"><i class="bi bi-plus-circle" aria-hidden="true"></i> Novo produto</button>
-                    <button class="btn btn-outline-primary ms-2" onclick="abrirModalInventario()"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Inventário físico</button>
+                    <button class="btn btn-outline-primary ms-2" onclick="abrirModalInventario()"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Ajuste rápido de saldo</button>
                 </div>
             </div>
         </div>
@@ -136,6 +151,9 @@ $stockReactCategories = array_map(static function ($categoria) {
                 </div>
                 <hr>
                 <div class="row" id="conteudoAlerta">
+                    <div class="col-12 mb-3">
+                        <strong>Estoque baixo / zerado — conferir disponibilidade física para reposição</strong>
+                    </div>
                     <?php if (!empty($alertas_criticos)): ?>
                     <div class="col-md-6">
                         <h6><i class="bi bi-exclamation-octagon text-danger" aria-hidden="true"></i> Crítico</h6>
@@ -306,98 +324,45 @@ $stockReactCategories = array_map(static function ($categoria) {
     </div>
 </div>
 
-<!-- Modal Inventário Físico -->
+<!-- Modal de ajuste rápido do saldo -->
 <div class="modal fade" id="inventarioModal" tabindex="-1" aria-labelledby="inventarioModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <div>
-                    <h5 class="modal-title" id="inventarioModalLabel"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Registrar inventário físico</h5>
-                    <p class="mb-0 mt-1 small text-muted">Compare a contagem física com o saldo registrado.</p>
+                    <h5 class="modal-title" id="inventarioModalLabel"><i class="bi bi-clipboard-check" aria-hidden="true"></i> Ajuste rápido de saldo</h5>
+                    <p class="mb-0 mt-1 small text-muted">Confira a quantidade no freezer ou na despensa e informe o saldo real.</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
             </div>
             <form method="POST" action="index.php">
-                <input type="hidden" name="action" value="registrar_inventario">
+                <input type="hidden" name="action" value="ajustar_saldo">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_produto'], ENT_QUOTES, 'UTF-8') ?>">
                 <div class="modal-body">
-                    
-                    <!-- Campo de Pesquisa -->
-<div class="mb-3">
-    <label for="pesquisaProduto" class="form-label">
-        Pesquisar produto
-    </label>
-    <input type="text" id="pesquisaProduto" class="form-control" 
-           placeholder="Digite o nome do produto para filtrar..." 
-           onkeyup="filtrarProdutos()"
-           oninput="filtrarProdutos()">
-    <div class="form-text">
-        Digite para filtrar a lista de produtos em tempo real
-    </div>
-</div>
-                    
-                    <!-- Select de Produto com Opções Filtradas -->
                     <div class="mb-3">
-                        <label for="produto_id" class="form-label">
-                            Produto *
-                        </label>
-                        <select id="produto_id" name="produto_id" class="form-select" required 
-                                onchange="atualizarInfoEstoque()" size="6">
+                        <label for="pesquisaProduto" class="form-label">Pesquisar produto</label>
+                        <input type="search" id="pesquisaProduto" class="form-control mb-2"
+                               placeholder="Digite o nome do produto..." oninput="filtrarProdutos()">
+                        <label for="produto_id" class="form-label">Produto *</label>
+                        <select id="produto_id" name="produto_id" class="form-select" required
+                                onchange="atualizarInfoEstoque()">
                             <option value="">Selecione um produto...</option>
                             <?php foreach($produtos as $produto): ?>
                             <option value="<?= $produto['id'] ?>" 
                                     data-estoque-atual="<?= $produto['estoque_atual'] ?>"
-                                    data-nome="<?= htmlspecialchars(strtolower($produto['nome'])) ?>">
-                                <?= htmlspecialchars($produto['nome']) ?> 
-                                (Estoque: <?= $produto['estoque_atual'] ?> | 
-                                Categoria: <?= htmlspecialchars($produto['categoria_nome']) ?>)
+                                    data-nome="<?= htmlspecialchars($produto['nome'], ENT_QUOTES, 'UTF-8') ?>">
+                                <?= htmlspecialchars($produto['nome']) ?> (Saldo: <?= $produto['estoque_atual'] ?>)
                             </option>
                             <?php endforeach; ?>
                         </select>
-                        <div class="form-text">
-                            Use a pesquisa acima para encontrar rapidamente o produto
-                        </div>
                     </div>
-                    
-                    <!-- Informações do Estoque Atual -->
                     <div class="alert alert-info">
-                        <div class="d-flex align-items-center">
-                            <div>
-                                <strong>Estoque atual no sistema: <span id="estoque_atual_sistema">-</span></strong>
-                                <br>
-                                <small>Quantidade registrada no sistema</small>
-                            </div>
-                        </div>
+                        <strong>Saldo atual no sistema: <span id="estoque_atual_sistema">-</span></strong>
                     </div>
-                    
-                    <!-- Quantidade Física -->
                     <div class="mb-3">
-                        <label for="quantidade_fisica" class="form-label">
-                            Quantidade física contada *
-                        </label>
-                        <input type="number" id="quantidade_fisica" name="quantidade_fisica" 
-                               class="form-control" min="0" required 
-                               oninput="calcularDiferenca()"
-                               placeholder="Digite a quantidade contada fisicamente">
-                    </div>
-                    
-                    <!-- Diferenca Calculada -->
-                    <div class="alert alert-warning" id="diferencaAlert">
-                        <div class="d-flex align-items-center">
-                            <div>
-                                <strong>Diferença: <span id="diferenca_calculada">0</span></strong>
-                                <br>
-                                <small id="diferencaDescricao">Quantidade física - Estoque sistema</small>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- Observação -->
-                    <div class="mb-3">
-                        <label for="observacao" class="form-label">
-                            Observação
-                        </label>
-                        <textarea id="observacao" name="observacao" class="form-control" rows="3" 
-                                  placeholder="Ex: Conferência mensal, ajuste de quebra, produto vencido, etc."></textarea>
+                        <label for="saldo_contado" class="form-label">Quantidade real contada *</label>
+                        <input type="number" id="saldo_contado" name="saldo_contado" class="form-control"
+                               min="0" step="1" required placeholder="Informe o saldo encontrado">
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -407,7 +372,7 @@ $stockReactCategories = array_map(static function ($categoria) {
                     </button>
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-check2-circle" aria-hidden="true"></i>
-                        Registrar inventário
+                        Salvar saldo
                     </button>
                 </div>
             </form>
@@ -431,7 +396,6 @@ window.estoqueManager.csrfToken = <?= json_encode($_SESSION['csrf_produto']) ?>;
 function abrirModalInventario() {
     const modal = new bootstrap.Modal(document.getElementById('inventarioModal'));
     modal.show();
-    // Focar no campo de pesquisa
     setTimeout(() => {
         document.getElementById('pesquisaProduto').focus();
     }, 500);
@@ -446,53 +410,12 @@ function abrirModalInventarioProduto(produtoId) {
     modal.show();
 }
 
-// FUNÇÃO DE PESQUISA DE PRODUTOS
-// FUNÇÃO DE PESQUISA SIMPLES E EFETIVA
 function filtrarProdutos() {
-    const termo = document.getElementById('pesquisaProduto').value.toLowerCase().trim();
+    const termo = document.getElementById('pesquisaProduto').value.toLocaleLowerCase('pt-BR').trim();
     const select = document.getElementById('produto_id');
-    const options = select.getElementsByTagName('option');
-    
-    let resultadosEncontrados = 0;
-    
-    for (let i = 1; i < options.length; i++) {
-        const textoProduto = options[i].textContent.toLowerCase();
-        
-        if (termo === '' || textoProduto.includes(termo)) {
-            options[i].style.display = '';
-            resultadosEncontrados++;
-            
-            // Destacar texto encontrado
-            if (termo !== '') {
-                const regex = new RegExp(termo, 'gi');
-                const novoTexto = options[i].textContent.replace(regex, match => `<mark>${match}</mark>`);
-                options[i].innerHTML = novoTexto;
-            } else {
-                // Restaurar texto original quando não há pesquisa
-                options[i].innerHTML = options[i].textContent;
-            }
-        } else {
-            options[i].style.display = 'none';
-        }
-    }
-    
-    // Feedback visual
-    if (termo !== '' && resultadosEncontrados === 0) {
-        console.log(`Nenhum produto encontrado para: ${termo}`);
-    }
-}
-
-// Função para criar mensagem de resultados
-function criarMensagemResultados() {
-    const mensagem = document.createElement('div');
-    mensagem.id = 'mensagemResultados';
-    mensagem.className = 'alert alert-warning mt-2';
-    mensagem.style.display = 'none';
-    
-    const selectContainer = document.getElementById('produto_id').parentNode;
-    selectContainer.appendChild(mensagem);
-    
-    return mensagem;
+    Array.from(select.options).slice(1).forEach(option => {
+        option.hidden = !option.dataset.nome.toLocaleLowerCase('pt-BR').includes(termo);
+    });
 }
 
 function atualizarInfoEstoque() {
@@ -501,95 +424,21 @@ function atualizarInfoEstoque() {
     
     if (!selectedOption || selectedOption.value === '') {
         document.getElementById('estoque_atual_sistema').textContent = '-';
-        document.getElementById('quantidade_fisica').placeholder = 'Digite a quantidade contada fisicamente';
-        calcularDiferenca();
+        document.getElementById('saldo_contado').value = '';
         return;
     }
     
     const estoqueAtual = selectedOption.getAttribute('data-estoque-atual');
-    const produtoNome = selectedOption.textContent.split(' (')[0]; // Pega apenas o nome
-    
     document.getElementById('estoque_atual_sistema').textContent = estoqueAtual || '0';
-    
-    // Atualizar placeholder da quantidade física
-    const qtdFisicaInput = document.getElementById('quantidade_fisica');
-    qtdFisicaInput.placeholder = `Quantidade contada de ${produtoNome}`;
-    
-    calcularDiferenca();
+    document.getElementById('saldo_contado').value = '';
 }
 
-function calcularDiferenca() {
-    const estoqueSistema = parseInt(document.getElementById('estoque_atual_sistema').textContent) || 0;
-    const quantidadeFisica = parseInt(document.getElementById('quantidade_fisica').value) || 0;
-    const diferenca = quantidadeFisica - estoqueSistema;
-    
-    const diferencaElement = document.getElementById('diferenca_calculada');
-    const diferencaAlert = document.getElementById('diferencaAlert');
-    const diferencaDescricao = document.getElementById('diferencaDescricao');
-    
-    diferencaElement.textContent = diferenca;
-    
-    // Estilização dinâmica baseada na diferença
-    if (diferenca > 0) {
-        // Diferença positiva (sobra)
-        diferencaElement.className = 'text-success fw-bold';
-        diferencaAlert.className = 'alert alert-success';
-        diferencaDescricao.textContent = `Sobra: ${diferenca} unidades a mais que o sistema`;
-        diferencaElement.innerHTML = `+${diferenca}`;
-    } else if (diferenca < 0) {
-        // Diferença negativa (falta)
-        diferencaElement.className = 'text-danger fw-bold';
-        diferencaAlert.className = 'alert alert-danger';
-        diferencaDescricao.textContent = `Falta: ${Math.abs(diferenca)} unidades a menos que o sistema`;
-        diferencaElement.innerHTML = diferenca;
-    } else {
-        // Sem diferença
-        diferencaElement.className = 'text-muted';
-        diferencaAlert.className = 'alert alert-info';
-        diferencaDescricao.textContent = 'Quantidades iguais - Sem diferenças';
-        diferencaElement.innerHTML = '0';
-    }
-}
-
-// Limpar pesquisa e restaurar lista quando modal fechar
 document.getElementById('inventarioModal').addEventListener('hidden.bs.modal', function () {
     document.getElementById('pesquisaProduto').value = '';
-    
-    // Restaurar todos os produtos visíveis
-    const select = document.getElementById('produto_id');
-    const options = select.getElementsByTagName('option');
-    
-    for (let i = 0; i < options.length; i++) {
-        options[i].style.display = '';
-        // Restaurar texto original se foi modificado
-        const textoOriginal = options[i].getAttribute('data-texto-original');
-        if (textoOriginal) {
-            options[i].textContent = textoOriginal;
-        }
-    }
-    
-    // Esconder mensagem de resultados
-    const mensagemResultados = document.getElementById('mensagemResultados');
-    if (mensagemResultados) {
-        mensagemResultados.style.display = 'none';
-    }
-});
-
-// Inicializar textos originais quando modal abrir
-document.getElementById('inventarioModal').addEventListener('show.bs.modal', function () {
-    const select = document.getElementById('produto_id');
-    const options = select.getElementsByTagName('option');
-    
-    for (let i = 0; i < options.length; i++) {
-        if (!options[i].getAttribute('data-texto-original')) {
-            options[i].setAttribute('data-texto-original', options[i].textContent);
-        }
-    }
-    
-    // Focar no campo de pesquisa
-    setTimeout(() => {
-        document.getElementById('pesquisaProduto').focus();
-    }, 500);
+    document.getElementById('produto_id').value = '';
+    document.getElementById('saldo_contado').value = '';
+    document.getElementById('estoque_atual_sistema').textContent = '-';
+    filtrarProdutos();
 });
 
 // Função para toggle dos alertas
@@ -619,11 +468,6 @@ function toggleAlertaEstoque() {
 // Inicializar quando DOM estiver pronto
 document.addEventListener('DOMContentLoaded', function() {
     estoqueManager.init();
-    
-    // Event listeners para inventário
-    document.getElementById('quantidade_fisica')?.addEventListener('input', calcularDiferenca);
-    
-    // Enter na pesquisa foca no select
     document.getElementById('pesquisaProduto')?.addEventListener('keypress', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();

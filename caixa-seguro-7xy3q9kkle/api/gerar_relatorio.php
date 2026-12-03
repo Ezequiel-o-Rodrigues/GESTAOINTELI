@@ -488,123 +488,6 @@ function relatorioGiroMesas(PDO $db, string $inicio, string $fim): array
     ];
 }
 
-function relatorioQuebraEstoque(PDO $db, string $inicio, string $fim): array
-{
-    relatorioRequireSchema($db, [
-        'inventarios_estoque' => ['produto_id', 'quantidade_fisica', 'quantidade_sistema', 'diferenca', 'data_inventario'],
-        'produtos' => ['id', 'nome', 'custo'],
-    ]);
-
-    $rows = relatorioRun(
-        $db,
-        "SELECT p.nome AS produto, i.quantidade_sistema AS estoque_teorico,
-                i.quantidade_fisica AS estoque_fisico, i.diferenca,
-                p.custo AS custo_unitario,
-                ABS(LEAST(i.diferenca, 0)) * p.custo AS prejuizo_financeiro,
-                i.data_inventario AS data_contagem
-         FROM inventarios_estoque i
-         JOIN produtos p ON p.id = i.produto_id
-         WHERE i.data_inventario >= :inicio
-           AND i.data_inventario < DATE_ADD(:fim, INTERVAL 1 DAY)
-         ORDER BY i.data_inventario DESC, p.nome",
-        [':inicio' => $inicio, ':fim' => $fim]
-    );
-
-    return [
-        'colunas' => [
-            relatorioColumn('data_contagem', 'Data da contagem', 'data'),
-            relatorioColumn('produto', 'Produto'),
-            relatorioColumn('estoque_teorico', 'Estoque teórico', 'numero'),
-            relatorioColumn('estoque_fisico', 'Estoque físico', 'numero'),
-            relatorioColumn('diferenca', 'Divergência', 'numero'),
-            relatorioColumn('custo_unitario', 'Custo unitário', 'moeda'),
-            relatorioColumn('prejuizo_financeiro', 'Prejuízo financeiro', 'moeda'),
-        ],
-        'linhas' => $rows,
-        'totais' => [
-            'produto' => 'Total Geral',
-            'estoque_teorico' => array_sum(array_column($rows, 'estoque_teorico')),
-            'estoque_fisico' => array_sum(array_column($rows, 'estoque_fisico')),
-            'diferenca' => array_sum(array_column($rows, 'diferenca')),
-            'prejuizo_financeiro' => array_sum(array_column($rows, 'prejuizo_financeiro')),
-        ],
-    ];
-}
-
-function relatorioAuditoria(PDO $db, string $inicio, string $fim): array
-{
-    relatorioRequireSchema($db, [
-        'log_auditoria_perdas' => ['perda_id', 'acao', 'usuario_id', 'data_acao', 'detalhes'],
-        'perdas_estoque' => ['id', 'valor_perda'],
-        'comanda_transferencias' => [
-            'comanda_id', 'titular_anterior_nome_snapshot', 'titular_novo_nome_snapshot',
-            'alterado_por_usuario_id', 'alterado_por_nome_snapshot', 'motivo', 'created_at',
-        ],
-        'historico_ajustes_estoque' => [
-            'produto_id', 'divergencia_detectada', 'ajuste_aplicado', 'motivo', 'observacao', 'ajustado_por',
-        ],
-        'produtos' => ['id', 'nome', 'custo'],
-        'usuarios' => ['id', 'nome'],
-    ]);
-    $adjustmentDate = relatorioFirstColumn($db, 'historico_ajustes_estoque', ['created_at', 'data_ajuste', 'data_hora']);
-    if ($adjustmentDate === null) {
-        throw new DomainException('A tabela historico_ajustes_estoque não possui coluna de data para filtrar o período.');
-    }
-
-    $rows = relatorioRun(
-        $db,
-        "SELECT evento.data_hora, evento.tipo_evento, evento.detalhe, evento.valor_impactado,
-                evento.usuario
-         FROM (
-             SELECT la.data_acao AS data_hora, CONCAT('Perda: ', la.acao) AS tipo_evento,
-                    la.detalhes AS detalhe, COALESCE(pe.valor_perda, 0) AS valor_impactado,
-                    COALESCE(u.nome, 'Não identificado') AS usuario
-             FROM log_auditoria_perdas la
-             LEFT JOIN perdas_estoque pe ON pe.id = la.perda_id
-             LEFT JOIN usuarios u ON u.id = la.usuario_id
-             WHERE la.data_acao >= :inicio_perda AND la.data_acao < DATE_ADD(:fim_perda, INTERVAL 1 DAY)
-             UNION ALL
-             SELECT ct.created_at, 'Transferência de mesa',
-                    CONCAT('Comanda #', ct.comanda_id, ': ', COALESCE(ct.titular_anterior_nome_snapshot, 'Sem titular'),
-                           ' → ', ct.titular_novo_nome_snapshot, CASE WHEN ct.motivo IS NULL OR ct.motivo = '' THEN '' ELSE CONCAT(' — ', ct.motivo) END),
-                    0, COALESCE(ct.alterado_por_nome_snapshot, 'Não identificado')
-             FROM comanda_transferencias ct
-             WHERE ct.created_at >= :inicio_transferencia
-               AND ct.created_at < DATE_ADD(:fim_transferencia, INTERVAL 1 DAY)
-             UNION ALL
-             SELECT ha.`{$adjustmentDate}`, 'Ajuste manual de estoque',
-                    CONCAT(p.nome, ': ', COALESCE(ha.motivo, ''), CASE WHEN ha.observacao IS NULL OR ha.observacao = '' THEN '' ELSE CONCAT(' — ', ha.observacao) END),
-                    ABS(ha.ajuste_aplicado) * p.custo, COALESCE(u.nome, 'Não identificado')
-             FROM historico_ajustes_estoque ha
-             JOIN produtos p ON p.id = ha.produto_id
-             LEFT JOIN usuarios u ON u.id = ha.ajustado_por
-             WHERE ha.`{$adjustmentDate}` >= :inicio_ajuste
-               AND ha.`{$adjustmentDate}` < DATE_ADD(:fim_ajuste, INTERVAL 1 DAY)
-         ) AS evento
-         ORDER BY evento.data_hora DESC",
-        [
-            ':inicio_perda' => $inicio, ':fim_perda' => $fim,
-            ':inicio_transferencia' => $inicio, ':fim_transferencia' => $fim,
-            ':inicio_ajuste' => $inicio, ':fim_ajuste' => $fim,
-        ]
-    );
-
-    return [
-        'colunas' => [
-            relatorioColumn('data_hora', 'Data / hora', 'data'),
-            relatorioColumn('tipo_evento', 'Tipo de evento', 'status'),
-            relatorioColumn('detalhe', 'Detalhe / motivo'),
-            relatorioColumn('valor_impactado', 'Valor impactado', 'moeda'),
-            relatorioColumn('usuario', 'Usuário autor'),
-        ],
-        'linhas' => $rows,
-        'totais' => [
-            'tipo_evento' => 'Total Geral',
-            'valor_impactado' => array_sum(array_column($rows, 'valor_impactado')),
-        ],
-    ];
-}
-
 function relatorioGorjetas(PDO $db, string $inicio, string $fim): array
 {
     relatorioRequireSchema($db, [
@@ -743,8 +626,6 @@ $relatorios = [
     'metas_vendas' => 'relatorioMetas',
     'engenharia_cardapio' => 'relatorioEngenharia',
     'giro_mesas_horarios' => 'relatorioGiroMesas',
-    'quebra_estoque' => 'relatorioQuebraEstoque',
-    'auditoria_operacional' => 'relatorioAuditoria',
     'repasse_gorjetas' => 'relatorioGorjetas',
     'desempenho_garcons' => 'relatorioDesempenhoGarcons',
 ];

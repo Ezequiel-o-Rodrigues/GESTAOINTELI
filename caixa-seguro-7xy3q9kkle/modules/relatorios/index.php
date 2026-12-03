@@ -36,31 +36,14 @@ try {
     $stmt_estoque->execute();
     $alertas_estoque = $stmt_estoque->fetch(PDO::FETCH_ASSOC);
     
-    // Produtos com perdas (últimos 30 dias)
-    $query_perdas = "SELECT COUNT(*) as total_perdas FROM (
-        SELECT p.id
-        FROM produtos p
-        WHERE p.ativo = 1
-        AND (
-            (SELECT COALESCE(SUM(me.quantidade), 0) FROM movimentacoes_estoque me WHERE me.produto_id = p.id AND me.tipo = 'entrada' AND me.data_movimentacao >= DATE_SUB(NOW(), INTERVAL 30 DAY)) -
-            (SELECT COALESCE(SUM(ic.quantidade), 0) FROM itens_comanda ic JOIN comandas c ON ic.comanda_id = c.id WHERE ic.produto_id = p.id AND c.status = 'fechada' AND ic.cancelado_em IS NULL AND c.data_venda >= DATE_SUB(NOW(), INTERVAL 30 DAY)) -
-            p.estoque_atual
-        ) > 0
-    ) as perdas";
-    
-    $stmt_perdas = $db->prepare($query_perdas);
-    $stmt_perdas->execute();
-    $total_perdas = $stmt_perdas->fetch(PDO::FETCH_ASSOC);
-    
-    $dashboard = array_merge($dashboard_semana, $alertas_estoque, $total_perdas);
+    $dashboard = array_merge($dashboard_semana, $alertas_estoque);
     
 } catch (Exception $e) {
     $dashboard = [
         'vendas_semana' => 0,
         'faturamento_semana' => 0,
         'ticket_medio_semana' => 0,
-        'alertas_estoque' => 0,
-        'total_perdas' => 0
+        'alertas_estoque' => 0
     ];
 }
 
@@ -117,16 +100,6 @@ try {
             <p>Produtos com estoque baixo</p>
         </div>
         
-        <div class="dashboard-card <?= ($dashboard['total_perdas'] ?? 0) > 0 ? 'alerta' : '' ?>">
-            <h3>Perdas Identificadas</h3>
-            <div class="numero <?= ($dashboard['total_perdas'] ?? 0) > 0 ? 'alerta' : '' ?>" id="perdas-nao-visualizadas">
-                0
-            </div>
-            <p>Produtos com divergência</p>
-            <button class="btn btn-sm btn-outline-primary mt-2" onclick="abrirHistoricoPerdas();">
-                Ver histórico
-            </button>
-        </div>
     </div>
 
 
@@ -155,10 +128,6 @@ try {
                         <optgroup label="Cardápio e operação">
                             <option value="engenharia_cardapio">Matriz de Rentabilidade</option>
                             <option value="giro_mesas_horarios">Ticket Médio e Horários de Pico</option>
-                        </optgroup>
-                        <optgroup label="Estoque e perdas">
-                            <option value="quebra_estoque">Divergências e Perdas de Estoque</option>
-                            <option value="auditoria_operacional">Auditoria Operacional</option>
                         </optgroup>
                         <optgroup label="Equipe e gorjetas">
                             <option value="repasse_gorjetas">Distribuição de Gorjetas</option>
