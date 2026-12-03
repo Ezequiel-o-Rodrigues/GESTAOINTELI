@@ -538,7 +538,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
     <section class="card shadow-sm mb-4">
         <div class="card-body">
-            <form method="get" class="row g-3 align-items-end">
+            <form method="get" class="row g-3 align-items-end payroll-filter-grid">
                 <div class="col-md-4">
                     <label class="form-label" for="payroll-month">Mês de pagamento</label>
                     <input class="form-control" id="payroll-month" name="competencia" type="month" value="<?= rhPayrollEscape($competencia) ?>" required>
@@ -552,35 +552,36 @@ require_once __DIR__ . '/../../includes/header.php';
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-3"><button class="btn btn-primary w-100" type="submit"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Atualizar valores</button></div>
+                <div class="col-md-3"><button class="btn btn-primary payroll-filter-submit" type="submit"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Atualizar valores</button></div>
             </form>
             <p class="form-text mt-3 mb-0">Competência <?= date('m/Y', strtotime($startDate)) ?>. Valores variáveis e salário são atualizados ao abrir ou atualizar esta folha enquanto ela estiver aberta; folhas pagas permanecem arquivadas sem alterações.</p>
         </div>
     </section>
 
     <section class="row g-3 mb-4" aria-label="Totais da folha">
-        <div class="col-md-6"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted">Total em aberto</div><div class="h3 mb-0">R$ <?= number_format($openTotal, 2, ',', '.') ?></div></div></div></div>
-        <div class="col-md-6"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted">Total arquivado como pago</div><div class="h3 mb-0">R$ <?= number_format($paidTotal, 2, ',', '.') ?></div></div></div></div>
+        <div class="col-md-6 payroll-kpi payroll-kpi--open"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted">Total em aberto</div><div class="h3 mb-0 payroll-kpi-value">R$ <?= number_format($openTotal, 2, ',', '.') ?></div></div></div></div>
+        <div class="col-md-6 payroll-kpi payroll-kpi--paid"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted">Total arquivado como pago</div><div class="h3 mb-0 payroll-kpi-value">R$ <?= number_format($paidTotal, 2, ',', '.') ?></div></div></div></div>
     </section>
-
-    <?php if ($payrollRows && $employeeFilter === ''): ?>
-        <form method="post" class="mb-3" onsubmit="return confirm('Confirmar como pagos todos os funcionários com folha aberta neste mês? Os valores ficarão arquivados e não serão recalculados.')">
-            <input type="hidden" name="csrf_token" value="<?= rhPayrollEscape($_SESSION['csrf_rh_payroll']) ?>">
-            <input type="hidden" name="action" value="mark_all_paid">
-            <button type="submit" class="btn btn-success"><i class="bi bi-check2-all" aria-hidden="true"></i> Confirmar pagamento de todos em aberto</button>
-        </form>
-    <?php endif; ?>
 
     <section class="card shadow-sm">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                 <h2 class="h5 card-title mb-0">Demonstrativo mensal</h2>
-                <?php if ($payrollRows && $hasCommissionSchema): ?>
-                    <a class="btn btn-outline-success btn-sm" href="<?= rhPayrollEscape(PathConfig::modules('rh/pagamentos.php?competencia=' . rawurlencode($competencia) . '&funcionario=' . rawurlencode($employeeFilter) . '&export=csv')) ?>">Exportar CSV</a>
-                <?php endif; ?>
+                <div class="payroll-table-actions">
+                    <?php if ($payrollRows && $employeeFilter === ''): ?>
+                        <form method="post" class="payroll-mark-all-form" onsubmit="return confirm('Confirmar como pagos todos os funcionários com folha aberta neste mês? Os valores ficarão arquivados e não serão recalculados.')">
+                            <input type="hidden" name="csrf_token" value="<?= rhPayrollEscape($_SESSION['csrf_rh_payroll']) ?>">
+                            <input type="hidden" name="action" value="mark_all_paid">
+                            <button type="submit" class="btn btn-success"><i class="bi bi-check2-all" aria-hidden="true"></i> Confirmar pagamento de todos em aberto</button>
+                        </form>
+                    <?php endif; ?>
+                    <?php if ($payrollRows && $hasCommissionSchema): ?>
+                        <a class="btn btn-outline-secondary btn-sm payroll-export-button" href="<?= rhPayrollEscape(PathConfig::modules('rh/pagamentos.php?competencia=' . rawurlencode($competencia) . '&funcionario=' . rawurlencode($employeeFilter) . '&export=csv')) ?>">Exportar CSV</a>
+                    <?php endif; ?>
+                </div>
             </div>
             <div class="table-responsive">
-                <table class="table table-striped table-sm align-middle payroll-table">
+                <table class="table table-sm align-middle payroll-table">
                     <thead><tr><th>Funcionário</th><th>Salário base</th><th>Comissão</th><th>Gorjeta individual</th><th>Rateio garçons</th><th>Rateio equipe</th><th>Metas</th><th>Descontos</th><th>Líquido</th><th>Status</th><th>Ações</th></tr></thead>
                     <tbody>
                     <?php if (!$payrollRows): ?>
@@ -590,22 +591,23 @@ require_once __DIR__ . '/../../includes/header.php';
                         <?php $isOpen = $payroll['status'] === 'aberta'; ?>
                         <tr>
                             <td><?= rhPayrollEscape($payroll['funcionario_nome_snapshot']) ?></td>
-                            <td>R$ <?= number_format((float) $payroll['salario_base'], 2, ',', '.') ?></td>
-                            <td>R$ <?= number_format((float) $payroll['comissao'], 2, ',', '.') ?></td>
-                            <td>R$ <?= number_format((float) $payroll['gorjeta_comanda'], 2, ',', '.') ?></td>
-                            <td>R$ <?= number_format((float) $payroll['gorjeta_garcons_turno'], 2, ',', '.') ?></td>
-                            <td>R$ <?= number_format((float) $payroll['gorjeta_equipe_turno'], 2, ',', '.') ?></td>
-                            <td>R$ <?= number_format((float) $payroll['bonificacao'], 2, ',', '.') ?></td>
-                            <td>R$ <?= number_format((float) $payroll['total_descontos'], 2, ',', '.') ?></td>
-                            <td class="fw-semibold">R$ <?= number_format((float) $payroll['valor_liquido'], 2, ',', '.') ?></td>
+                            <td class="payroll-money<?= (float) $payroll['salario_base'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['salario_base'], 2, ',', '.') ?></td>
+                            <td class="payroll-money<?= (float) $payroll['comissao'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['comissao'], 2, ',', '.') ?></td>
+                            <td class="payroll-money<?= (float) $payroll['gorjeta_comanda'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['gorjeta_comanda'], 2, ',', '.') ?></td>
+                            <td class="payroll-money<?= (float) $payroll['gorjeta_garcons_turno'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['gorjeta_garcons_turno'], 2, ',', '.') ?></td>
+                            <td class="payroll-money<?= (float) $payroll['gorjeta_equipe_turno'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['gorjeta_equipe_turno'], 2, ',', '.') ?></td>
+                            <td class="payroll-money<?= (float) $payroll['bonificacao'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['bonificacao'], 2, ',', '.') ?></td>
+                            <td class="payroll-money<?= (float) $payroll['total_descontos'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['total_descontos'], 2, ',', '.') ?></td>
+                            <td class="payroll-money payroll-net<?= (float) $payroll['valor_liquido'] === 0.0 ? ' payroll-value-zero' : '' ?>">R$ <?= number_format((float) $payroll['valor_liquido'], 2, ',', '.') ?></td>
                             <td>
-                                <span class="badge text-bg-<?= $isOpen ? 'warning' : 'success' ?>"><?= $isOpen ? 'Em aberto' : 'Pago' ?></span>
+                                <span class="badge payroll-status-badge payroll-status-<?= $isOpen ? 'open' : 'paid' ?>"><?= $isOpen ? 'Em aberto' : 'Pago' ?></span>
                                 <?php if (!$isOpen && $payroll['pago_em']): ?><br><small><?= date('d/m/Y H:i', strtotime($payroll['pago_em'])) ?></small><?php endif; ?>
                             </td>
                             <td>
                                 <?php if ($isOpen): ?>
+                                    <div class="payroll-row-actions">
                                     <details>
-                                        <summary class="btn btn-sm btn-danger mb-2">Descontos</summary>
+                                        <summary class="btn btn-sm btn-danger payroll-deductions-toggle">Descontos</summary>
                                         <div class="small mb-2">
                                             <?php foreach ($deductionsByPayroll[(int) $payroll['id']] ?? [] as $deduction): ?>
                                                 <?php if ($deduction['status'] === 'ativo'): ?>
@@ -636,12 +638,13 @@ require_once __DIR__ . '/../../includes/header.php';
                                             <div class="col-5"><button class="btn btn-sm btn-outline-primary w-100" type="submit">Adicionar</button></div>
                                         </form>
                                     </details>
-                                    <form method="post" onsubmit="return confirm('Confirmar como pago e arquivar o valor líquido desta folha?')">
+                                    <form method="post" class="payroll-mark-paid-form" onsubmit="return confirm('Confirmar como pago e arquivar o valor líquido desta folha?')">
                                         <input type="hidden" name="csrf_token" value="<?= rhPayrollEscape($_SESSION['csrf_rh_payroll']) ?>">
                                         <input type="hidden" name="action" value="mark_paid">
                                         <input type="hidden" name="folha_id" value="<?= (int) $payroll['id'] ?>">
-                                        <button class="btn btn-sm btn-success" type="submit">Marcar paga</button>
+                                        <button class="btn btn-sm btn-success payroll-mark-paid-button" type="submit">Marcar paga</button>
                                     </form>
+                                    </div>
                                 <?php else: ?>
                                     <span class="text-muted small">Arquivada</span>
                                 <?php endif; ?>
