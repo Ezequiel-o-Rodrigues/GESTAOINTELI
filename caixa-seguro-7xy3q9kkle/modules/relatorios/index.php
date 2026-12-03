@@ -980,7 +980,6 @@ html.dark-theme .filtros-grid-avancado .form-input {
                         <optgroup label="Financeiro e caixa">
                             <option value="vendas_periodo">Vendas por Período</option>
                             <option value="fechamento_turnos">Fechamento de Caixa por Turno</option>
-                            <option value="itens_avulsos">Auditoria de Itens Livres / Avulsos</option>
                             <option value="metas_vendas">Atingimento de Metas</option>
                         </optgroup>
                         <optgroup label="Cardápio e operação">

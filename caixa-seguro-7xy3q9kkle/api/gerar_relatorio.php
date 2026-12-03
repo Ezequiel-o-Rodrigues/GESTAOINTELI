@@ -185,102 +185,93 @@ function relatorioFechamentoTurnos(PDO $db, string $inicio, string $fim): array
     $paymentColumn = relatorioFirstColumn($db, 'comandas', ['forma_pagamento', 'metodo_pagamento']);
     $expectedColumn = relatorioFirstColumn($db, 'turnos_caixa', ['valor_esperado']);
     $countedColumn = relatorioFirstColumn($db, 'turnos_caixa', ['valor_conferido', 'valor_contado']);
-    if ($paymentColumn === null || $expectedColumn === null || $countedColumn === null) {
-        throw new DomainException(
-            'O esquema deste tenant ainda não armazena forma de pagamento, valor esperado e valor conferido por turno.'
-        );
+
+    $select = [
+        't.id AS turno_id',
+        't.aberto_por_nome_snapshot AS operador',
+        't.data_abertura',
+        't.data_fechamento',
+        'COUNT(c.id) AS comandas_fechadas',
+        'COALESCE(SUM(c.valor_total), 0) AS faturamento',
+    ];
+    $groupBy = [
+        't.id',
+        't.aberto_por_nome_snapshot',
+        't.data_abertura',
+        't.data_fechamento',
+    ];
+    $columns = [
+        relatorioColumn('turno_id', 'Turno', 'numero'),
+        relatorioColumn('operador', 'Operador'),
+        relatorioColumn('data_abertura', 'Abertura', 'data'),
+        relatorioColumn('data_fechamento', 'Fechamento', 'data'),
+        relatorioColumn('comandas_fechadas', 'Comandas fechadas', 'numero'),
+        relatorioColumn('faturamento', 'Faturamento', 'moeda'),
+    ];
+    $totals = [
+        'turno_id' => 'Total Geral',
+        'comandas_fechadas' => 0,
+        'faturamento' => 0,
+    ];
+
+    if ($paymentColumn !== null) {
+        $select[] = "COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) = 'dinheiro' THEN c.valor_total ELSE 0 END), 0) AS dinheiro";
+        $select[] = "COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) = 'pix' THEN c.valor_total ELSE 0 END), 0) AS pix";
+        $select[] = "COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) IN ('credito', 'crédito', 'cartao_credito', 'cartão de crédito', 'cartao de credito') THEN c.valor_total ELSE 0 END), 0) AS credito";
+        $select[] = "COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) IN ('debito', 'débito', 'cartao_debito', 'cartão de débito', 'cartao de debito') THEN c.valor_total ELSE 0 END), 0) AS debito";
+        $columns[] = relatorioColumn('dinheiro', 'Dinheiro', 'moeda');
+        $columns[] = relatorioColumn('pix', 'PIX', 'moeda');
+        $columns[] = relatorioColumn('credito', 'Crédito', 'moeda');
+        $columns[] = relatorioColumn('debito', 'Débito', 'moeda');
+        $totals['dinheiro'] = 0;
+        $totals['pix'] = 0;
+        $totals['credito'] = 0;
+        $totals['debito'] = 0;
+    }
+
+    if ($expectedColumn !== null) {
+        $select[] = "t.`{$expectedColumn}` AS valor_esperado";
+        $groupBy[] = "t.`{$expectedColumn}`";
+        $columns[] = relatorioColumn('valor_esperado', 'Valor esperado', 'moeda');
+        $totals['valor_esperado'] = 0;
+    }
+
+    if ($countedColumn !== null) {
+        $select[] = "t.`{$countedColumn}` AS valor_conferido";
+        $groupBy[] = "t.`{$countedColumn}`";
+        $columns[] = relatorioColumn('valor_conferido', 'Valor conferido', 'moeda');
+        $totals['valor_conferido'] = 0;
+    }
+
+    if ($expectedColumn !== null && $countedColumn !== null) {
+        $select[] = "t.`{$countedColumn}` - t.`{$expectedColumn}` AS diferenca";
+        $columns[] = relatorioColumn('diferenca', 'Diferença', 'moeda');
+        $totals['diferenca'] = 0;
     }
 
     $rows = relatorioRun(
         $db,
-        "SELECT t.id AS turno_id, t.aberto_por_nome_snapshot AS operador,
-                t.data_abertura, t.data_fechamento,
-                COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) = 'dinheiro' THEN c.valor_total ELSE 0 END), 0) AS dinheiro,
-                COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) = 'pix' THEN c.valor_total ELSE 0 END), 0) AS pix,
-                COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) IN ('credito', 'crédito', 'cartao_credito', 'cartão de crédito', 'cartao de credito') THEN c.valor_total ELSE 0 END), 0) AS credito,
-                COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) IN ('debito', 'débito', 'cartao_debito', 'cartão de débito', 'cartao de debito') THEN c.valor_total ELSE 0 END), 0) AS debito,
-                t.`{$expectedColumn}` AS valor_esperado, t.`{$countedColumn}` AS valor_conferido,
-                t.`{$countedColumn}` - t.`{$expectedColumn}` AS diferenca
+        'SELECT ' . implode(",\n                ", $select) . "
          FROM turnos_caixa t
          LEFT JOIN comandas c ON c.turno_caixa_id = t.id
               AND c.status = 'fechada'
          WHERE t.data_abertura >= :inicio
            AND t.data_abertura < DATE_ADD(:fim, INTERVAL 1 DAY)
-         GROUP BY t.id, t.aberto_por_nome_snapshot, t.data_abertura, t.data_fechamento,
-                  t.`{$expectedColumn}`, t.`{$countedColumn}`
+         GROUP BY " . implode(', ', $groupBy) . "
          ORDER BY t.data_abertura DESC",
         [':inicio' => $inicio, ':fim' => $fim]
     );
 
-    return [
-        'colunas' => [
-            relatorioColumn('turno_id', 'Turno', 'numero'),
-            relatorioColumn('operador', 'Operador'),
-            relatorioColumn('data_abertura', 'Abertura', 'data'),
-            relatorioColumn('data_fechamento', 'Fechamento', 'data'),
-            relatorioColumn('dinheiro', 'Dinheiro', 'moeda'),
-            relatorioColumn('pix', 'PIX', 'moeda'),
-            relatorioColumn('credito', 'Crédito', 'moeda'),
-            relatorioColumn('debito', 'Débito', 'moeda'),
-            relatorioColumn('valor_esperado', 'Valor esperado', 'moeda'),
-            relatorioColumn('valor_conferido', 'Valor conferido', 'moeda'),
-            relatorioColumn('diferenca', 'Quebra / sobra', 'moeda'),
-        ],
-        'linhas' => $rows,
-        'totais' => [
-            'turno_id' => 'Total Geral',
-            'dinheiro' => array_sum(array_column($rows, 'dinheiro')),
-            'pix' => array_sum(array_column($rows, 'pix')),
-            'credito' => array_sum(array_column($rows, 'credito')),
-            'debito' => array_sum(array_column($rows, 'debito')),
-            'valor_esperado' => array_sum(array_column($rows, 'valor_esperado')),
-            'valor_conferido' => array_sum(array_column($rows, 'valor_conferido')),
-            'diferenca' => array_sum(array_column($rows, 'diferenca')),
-        ],
-    ];
-}
-
-function relatorioItensAvulsos(PDO $db, string $inicio, string $fim): array
-{
-    relatorioRequireSchema($db, [
-        'itens_livres' => ['comanda_id', 'descricao', 'valor', 'quantidade', 'subtotal', 'created_at'],
-        'comandas' => ['id'],
-        'usuarios' => ['id', 'nome'],
-    ]);
-    $userColumn = relatorioFirstColumn($db, 'itens_livres', ['usuario_id', 'usuario_lancamento_id', 'criado_por_usuario_id']);
-    if ($userColumn === null) {
-        throw new DomainException('A tabela itens_livres não registra qual usuário lançou o item.');
+    foreach (array_keys($totals) as $key) {
+        if ($key !== 'turno_id') {
+            $totals[$key] = array_sum(array_column($rows, $key));
+        }
     }
 
-    $rows = relatorioRun(
-        $db,
-        "SELECT il.created_at AS data_hora, il.comanda_id, il.descricao,
-                il.quantidade, il.valor, il.subtotal, COALESCE(u.nome, 'Não identificado') AS usuario
-         FROM itens_livres il
-         JOIN comandas c ON c.id = il.comanda_id
-         LEFT JOIN usuarios u ON u.id = il.`{$userColumn}`
-         WHERE il.created_at >= :inicio AND il.created_at < DATE_ADD(:fim, INTERVAL 1 DAY)
-         ORDER BY il.created_at DESC",
-        [':inicio' => $inicio, ':fim' => $fim]
-    );
-
     return [
-        'colunas' => [
-            relatorioColumn('data_hora', 'Data / hora', 'data'),
-            relatorioColumn('comanda_id', 'Comanda', 'numero'),
-            relatorioColumn('descricao', 'Descrição'),
-            relatorioColumn('quantidade', 'Quantidade', 'numero'),
-            relatorioColumn('valor', 'Valor unitário', 'moeda'),
-            relatorioColumn('subtotal', 'Valor cobrado', 'moeda'),
-            relatorioColumn('usuario', 'Usuário'),
-        ],
+        'colunas' => $columns,
         'linhas' => $rows,
-        'totais' => [
-            'data_hora' => 'Total Geral',
-            'quantidade' => array_sum(array_column($rows, 'quantidade')),
-            'valor' => array_sum(array_column($rows, 'subtotal')) / max(1, array_sum(array_column($rows, 'quantidade'))),
-            'subtotal' => array_sum(array_column($rows, 'subtotal')),
-        ],
+        'totais' => $totals,
     ];
 }
 
@@ -622,7 +613,6 @@ if (!relatorioDate($inicio) || !relatorioDate($fim) || $inicio > $fim) {
 $relatorios = [
     'vendas_periodo' => 'relatorioVendas',
     'fechamento_turnos' => 'relatorioFechamentoTurnos',
-    'itens_avulsos' => 'relatorioItensAvulsos',
     'metas_vendas' => 'relatorioMetas',
     'engenharia_cardapio' => 'relatorioEngenharia',
     'giro_mesas_horarios' => 'relatorioGiroMesas',
