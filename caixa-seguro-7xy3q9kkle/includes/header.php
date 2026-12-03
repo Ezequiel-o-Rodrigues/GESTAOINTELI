@@ -8,6 +8,7 @@ $usuarioLogado = isset($_SESSION['usuario_logado']) && $_SESSION['usuario_logado
 $usuarioNome = $_SESSION['usuario_nome'] ?? '';
 $usuarioEmail = $_SESSION['usuario_email'] ?? '';
 $usuarioPerfil = $_SESSION['usuario_perfil'] ?? '';
+$nomeEstabelecimento = $nomeEstabelecimento ?? ($_SESSION['nome_estabelecimento'] ?? '');
 $tituloPagina = $tituloPagina ?? 'Sistema Restaurante';
 $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
 $paginaInicio = rtrim(dirname($scriptName), '/.') === rtrim(PathConfig::url(), '/');
@@ -28,6 +29,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/ezy-logo.css'), ENT_QUOTES, 'UTF-8') ?>?v=1">
     <?php if ($paginaAjuda): ?>
         <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/support-widget.css'), ENT_QUOTES, 'UTF-8') ?>?v=1">
         <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::modules('ajuda/ajuda.css'), ENT_QUOTES, 'UTF-8') ?>?v=1">
@@ -118,13 +120,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
     <header class="header">
         <div class="dashboard-header-inner">
             <a href="<?= PathConfig::url('index.php') ?>" class="dashboard-brand">
-                <span class="dashboard-brand-mark">
-                    <i class="bi bi-shop" aria-hidden="true"></i>
-                </span>
-                <span class="dashboard-brand-copy">
-                    <span class="dashboard-brand-title">Sistema Restaurante</span>
-                    <span class="dashboard-brand-subtitle">Espetinho do Júnior</span>
-                </span>
+                <?php require __DIR__ . '/../components/logo.php'; ?>
             </a>
 
             <nav

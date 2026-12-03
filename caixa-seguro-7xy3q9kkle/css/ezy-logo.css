@@ -1,0 +1,151 @@
+.ezy-logo {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    color: #fff;
+    font-family: 'Inter', sans-serif;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.ezy-logo__emblem {
+    display: block;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    overflow: visible;
+    transition: transform 0.3s ease-out;
+    transform-origin: center;
+}
+
+.ezy-logo__background {
+    fill: #090D16;
+    stroke: rgba(148, 163, 184, 0.24);
+    stroke-width: 1;
+}
+
+.ezy-logo__waves,
+.ezy-logo__plate-enter,
+.ezy-logo__cutlery-enter,
+.ezy-logo__copy {
+    animation: ezy-logo-enter 0.5s ease-out both;
+}
+
+.ezy-logo__plate {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.35s ease-out;
+}
+
+.ezy-logo__cutlery {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.35s ease-out;
+}
+
+.ezy-logo__copy {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    animation-delay: 0.08s;
+}
+
+.ezy-logo__name {
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.055em;
+    white-space: nowrap;
+}
+
+.ezy-logo__apostrophe {
+    color: #34D399;
+    display: inline-block;
+    transition: transform 0.3s ease-out;
+}
+
+.ezy-logo__byline {
+    align-self: flex-end;
+    color: #94A3B8;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+
+.ezy-logo__tenant {
+    overflow: hidden;
+    max-width: 180px;
+    margin-left: 3px;
+    padding-left: 12px;
+    border-left: 1px solid rgba(148, 163, 184, 0.35);
+    color: #94A3B8;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ezy-logo:hover .ezy-logo__emblem {
+    transform: scale(1.03);
+}
+
+.ezy-logo:hover .ezy-logo__plate {
+    transform: rotate(-4deg);
+}
+
+.ezy-logo:hover .ezy-logo__cutlery {
+    transform: rotate(6deg);
+}
+
+.ezy-logo:hover .ezy-logo__apostrophe {
+    animation: ezy-logo-pulse 0.8s ease-in-out infinite alternate;
+}
+
+.ezy-logo.is-loading .ezy-logo__waves {
+    animation: ezy-logo-enter 0.5s ease-out both, ezy-logo-wave-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes ezy-logo-enter {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes ezy-logo-wave-pulse {
+    from { opacity: 0.6; }
+    to { opacity: 1; }
+}
+
+@keyframes ezy-logo-pulse {
+    from { transform: scale(1); }
+    to { transform: scale(1.12); }
+}
+
+@media (max-width: 640px) {
+    .ezy-logo__byline {
+        display: none;
+    }
+
+    .ezy-logo__tenant {
+        max-width: 100px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ezy-logo *,
+    .ezy-logo::before,
+    .ezy-logo::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
