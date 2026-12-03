@@ -147,6 +147,7 @@ class EstoqueManager {
                 productForm.dataset.originalCategory = String(product.categoria_id);
             }
             this.setFormValue('productPrice', product.preco);
+            this.setFormValue('productCost', product.custo);
             this.setFormValue('productMinStock', product.estoque_minimo);
             this.setFormValue('productInitialStock', product.estoque_atual || 0);
             if (document.getElementById('productPublicName')) {
@@ -200,7 +201,7 @@ class EstoqueManager {
     setFormValue(elementId, value) {
         const element = document.getElementById(elementId);
         if (element) {
-            element.value = value || '';
+            element.value = value === null || value === undefined ? '' : value;
             this.log(`Campo ${elementId} preenchido com: ${value}`);
         } else {
             this.error(`Elemento não encontrado: ${elementId}`);
@@ -249,6 +250,7 @@ class EstoqueManager {
             formData.append('nome', productName);
             formData.append('categoria_id', productCategory);
             formData.append('preco', document.getElementById('productPrice')?.value || '');
+            formData.append('custo', document.getElementById('productCost')?.value || '');
             formData.append('estoque_minimo', document.getElementById('productMinStock')?.value || '');
             formData.append('estoque_inicial', document.getElementById('productInitialStock')?.value || '0');
             formData.append('csrf_token', this.csrfToken || '');

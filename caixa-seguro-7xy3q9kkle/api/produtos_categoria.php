@@ -20,6 +20,10 @@ try {
     $stmt->execute([$_GET['categoria_id']]);
     
     $produtos = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($produtos as &$produto) {
+        unset($produto['custo']);
+    }
+    unset($produto);
     
     echo json_encode($produtos);
     

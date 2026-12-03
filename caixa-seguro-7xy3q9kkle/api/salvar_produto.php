@@ -85,6 +85,19 @@ $precoInput = $input['preco'] ?? '';
 if (!is_string($nomeInput) || !is_scalar($precoInput)) {
     responderErro('Confira nome e preço informados.', 400);
 }
+$custoInformado = array_key_exists('custo', $input);
+$custo = null;
+if ($custoInformado) {
+    $custoInput = $input['custo'];
+    if ($custoInput !== null && !is_scalar($custoInput)) {
+        responderErro('Confira o custo unitário informado.', 400);
+    }
+    $custoTexto = str_replace(',', '.', trim((string) ($custoInput ?? '')));
+    if ($custoTexto !== '' && !preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $custoTexto)) {
+        responderErro('Informe um custo unitário válido ou deixe o campo vazio.', 400);
+    }
+    $custo = $custoTexto === '' ? null : $custoTexto;
+}
 $nome = trim($nomeInput);
 $categoriaId = filter_var($input['categoria_id'] ?? null, FILTER_VALIDATE_INT);
 $preco = str_replace(',', '.', trim((string) $precoInput));
@@ -216,6 +229,16 @@ try {
         throw new RuntimeException('Não foi possível conectar ao banco de dados.');
     }
 
+    $stmt = $db->prepare(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'produtos' AND COLUMN_NAME = 'custo'"
+    );
+    $stmt->execute();
+    $custoColumnExists = (int) $stmt->fetchColumn() > 0;
+    if ($custoInformado && $custo !== null && !$custoColumnExists) {
+        responderErro('Para salvar o custo do produto, execute migracao_custo_produto.sql no banco de dados.', 409);
+    }
+
     $stmt = $db->prepare('SELECT id FROM categorias WHERE id = :id');
     $stmt->execute([':id' => $categoriaId]);
     if (!$stmt->fetchColumn()) {
@@ -225,19 +248,23 @@ try {
     $db->beginTransaction();
     $produtoNovo = $produtoId === null;
     if (!$produtoNovo) {
-        $stmt = $db->prepare(
-            'UPDATE produtos
-             SET nome = :nome, categoria_id = :categoria_id, preco = :preco,
-                 estoque_minimo = :estoque_minimo, updated_at = NOW()
-             WHERE id = :id'
-        );
-        $stmt->execute([
+        $query = 'UPDATE produtos
+                  SET nome = :nome, categoria_id = :categoria_id, preco = :preco,
+                      estoque_minimo = :estoque_minimo, updated_at = NOW()';
+        $params = [
             ':nome' => $nome,
             ':categoria_id' => $categoriaId,
             ':preco' => $preco,
             ':estoque_minimo' => $estoqueMinimo,
             ':id' => $produtoId
-        ]);
+        ];
+        if ($custoInformado && $custoColumnExists) {
+            $query .= ', custo = :custo';
+            $params[':custo'] = $custo;
+        }
+        $query .= ' WHERE id = :id';
+        $stmt = $db->prepare($query);
+        $stmt->execute($params);
         if ($stmt->rowCount() === 0) {
             $check = $db->prepare('SELECT id FROM produtos WHERE id = :id');
             $check->execute([':id' => $produtoId]);
@@ -246,19 +273,25 @@ try {
             }
         }
     } else {
-        $stmt = $db->prepare(
-            'INSERT INTO produtos
-                (nome, categoria_id, preco, estoque_minimo, estoque_atual, ativo, created_at)
-             VALUES
-                (:nome, :categoria_id, :preco, :estoque_minimo, :estoque_inicial, 1, NOW())'
-        );
-        $stmt->execute([
+        $colunasProduto = 'nome, categoria_id, preco, estoque_minimo, estoque_atual, ativo, created_at';
+        $valoresProduto = ':nome, :categoria_id, :preco, :estoque_minimo, :estoque_inicial, 1, NOW()';
+        $params = [
             ':nome' => $nome,
             ':categoria_id' => $categoriaId,
             ':preco' => $preco,
             ':estoque_minimo' => $estoqueMinimo,
             ':estoque_inicial' => $estoqueInicial
-        ]);
+        ];
+        if ($custoColumnExists) {
+            $colunasProduto .= ', custo';
+            $valoresProduto .= ', :custo';
+            $params[':custo'] = $custo;
+        }
+        $stmt = $db->prepare(
+            'INSERT INTO produtos (' . $colunasProduto . ')
+             VALUES (' . $valoresProduto . ')'
+        );
+        $stmt->execute($params);
         $produtoId = (int) $db->lastInsertId();
 
         if ($estoqueInicial > 0) {

@@ -936,6 +936,7 @@ CREATE TABLE `produtos` (
   `nome` varchar(100) NOT NULL,
   `categoria_id` int(11) NOT NULL,
   `preco` decimal(10,2) NOT NULL,
+  `custo` decimal(10,2) DEFAULT NULL,
   `estoque_atual` int(11) DEFAULT 0,
   `estoque_minimo` int(11) DEFAULT 0,
   `imagem` varchar(255) DEFAULT NULL,

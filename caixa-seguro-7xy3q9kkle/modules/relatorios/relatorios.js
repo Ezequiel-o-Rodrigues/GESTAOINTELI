@@ -303,6 +303,7 @@ class Relatorios {
 
         container.innerHTML = `
             <h3>${this.escapeHtml(reportTitle)}</h3>
+            ${typeof payload.descricao === 'string' ? `<p class="text-muted">${this.escapeHtml(payload.descricao)}</p>` : ''}
             <div class="table-responsive">
                 <table class="table table-relatorio-gerencial">
                     <thead><tr>${headers}</tr></thead>

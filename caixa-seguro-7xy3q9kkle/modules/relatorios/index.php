@@ -983,7 +983,7 @@ html.dark-theme .filtros-grid-avancado .form-input {
                             <option value="metas_vendas">Atingimento de Metas</option>
                         </optgroup>
                         <optgroup label="Cardápio e operação">
-                            <option value="engenharia_cardapio">Matriz de Rentabilidade</option>
+                            <option value="engenharia_cardapio">Matriz de Rentabilidade (custo opcional)</option>
                             <option value="giro_mesas_horarios">Ticket Médio e Horários de Pico</option>
                         </optgroup>
                         <optgroup label="Equipe e gorjetas">

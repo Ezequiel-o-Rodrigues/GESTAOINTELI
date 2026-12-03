@@ -32,6 +32,9 @@ try {
     $produto = $stmt->fetch(PDO::FETCH_ASSOC);
     
     if ($produto) {
+        if (!in_array(currentUserRole(), ['admin', 'estoque'], true)) {
+            unset($produto['custo']);
+        }
         $stmt = $db->prepare(
             'SELECT id, nome_exibicao, descricao, imagem, ordem
              FROM produto_cards

@@ -281,6 +281,11 @@ $stockReactCategories = array_map(static function ($categoria) {
                         <input type="number" id="productPrice" class="form-control" step="0.01" min="0" required>
                     </div>
                     <div class="mb-3">
+                        <label for="productCost" class="form-label">Custo unitário (opcional)</label>
+                        <input type="number" id="productCost" class="form-control" step="0.01" min="0">
+                        <div class="form-text">Usado para estimar a margem bruta. Períodos anteriores também usam o custo atual; impostos, taxas e mão de obra não estão incluídos.</div>
+                    </div>
+                    <div class="mb-3">
                         <label for="productMinStock" class="form-label">Estoque Mínimo</label>
                         <input type="number" id="productMinStock" class="form-control" min="0" required>
                     </div>

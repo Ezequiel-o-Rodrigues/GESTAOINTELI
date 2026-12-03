@@ -206,3 +206,7 @@ As alterações não copiam nem alteram produtos, preços, estoque ou vendas. Ca
 Não apague imagens antigas durante a implantação; arquivos novos são salvos em `public/images/menu/products`. A reversão opcional da nova tabela e dos campos está comentada no arquivo SQL e só deve ser usada após confirmar que todos os dados de apresentação podem ser descartados.
 
 Para usar imagens por URL em produtos ou subcategorias, execute novamente a versão atualizada de `migracao_cardapio_integrado.sql` após fazer backup. Ela adiciona os campos de URL sem apagar dados ou imagens existentes. O botão de pesquisa abre o Google Imagens; copie o endereço HTTPS direto de um arquivo autorizado para uso. A exibição prioriza um arquivo local válido, depois a URL HTTPS salva e, por fim, a imagem padrão. A URL é carregada pelo navegador, portanto alguns sites podem bloquear exibição externa; nesses casos, envie o arquivo pelo formulário.
+
+## Custo opcional de produto nos relatórios
+
+Para cadastrar custo unitário opcional e habilitar a estimativa de margem bruta, faça backup e execute `migracao_custo_produto.sql` no banco do sistema de caixa. Produtos existentes permanecem com custo vazio; o preenchimento não é obrigatório. A matriz calcula margem e classificação somente para produtos com custo informado e aplica o custo atual do cadastro também a períodos históricos. O cálculo não representa lucro líquido e não inclui impostos, taxas, mão de obra ou ficha técnica.

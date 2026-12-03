@@ -349,19 +349,21 @@ function relatorioEngenharia(PDO $db, string $inicio, string $fim): array
     relatorioRequireSchema($db, [
         'comandas' => ['id', 'status', 'data_venda', 'data_finalizacao'],
         'itens_comanda' => ['comanda_id', 'produto_id', 'quantidade', 'preco_unitario', 'subtotal'],
-        'produtos' => ['id', 'nome', 'custo', 'categoria_id'],
+        'produtos' => ['id', 'nome', 'categoria_id'],
         'categorias' => ['id', 'nome'],
     ]);
+    $custoExpression = relatorioColumnExists($db, 'produtos', 'custo') ? 'p.custo' : 'NULL';
+    $custoGroup = $custoExpression === 'p.custo' ? ', p.custo' : '';
     $cancelFilter = relatorioColumnExists($db, 'itens_comanda', 'cancelado_em')
         ? ' AND ic.cancelado_em IS NULL'
         : '';
     $rows = relatorioRun(
         $db,
         "SELECT p.id AS produto_id, p.nome AS produto, COALESCE(cat.nome, 'Sem categoria') AS categoria,
-                SUM(ic.quantidade) AS quantidade, p.custo AS custo_unitario,
+                SUM(ic.quantidade) AS quantidade, {$custoExpression} AS custo_unitario,
                 SUM(ic.preco_unitario * ic.quantidade) / NULLIF(SUM(ic.quantidade), 0) AS preco_medio,
-                (SUM(ic.preco_unitario * ic.quantidade) / NULLIF(SUM(ic.quantidade), 0)) - p.custo AS margem_unitaria,
-                ((SUM(ic.preco_unitario * ic.quantidade) / NULLIF(SUM(ic.quantidade), 0)) - p.custo)
+                (SUM(ic.preco_unitario * ic.quantidade) / NULLIF(SUM(ic.quantidade), 0)) - {$custoExpression} AS margem_unitaria,
+                ((SUM(ic.preco_unitario * ic.quantidade) / NULLIF(SUM(ic.quantidade), 0)) - {$custoExpression})
                     * SUM(ic.quantidade) AS lucro_bruto
          FROM comandas c
          JOIN itens_comanda ic ON ic.comanda_id = c.id{$cancelFilter}
@@ -369,19 +371,40 @@ function relatorioEngenharia(PDO $db, string $inicio, string $fim): array
          LEFT JOIN categorias cat ON cat.id = p.categoria_id
          WHERE c.status = 'fechada'
            AND " . relatorioComandaPeriodoSql() . "
-         GROUP BY p.id, p.nome, cat.nome, p.custo
+         GROUP BY p.id, p.nome, cat.nome{$custoGroup}
          ORDER BY lucro_bruto DESC",
         relatorioComandaPeriodoParams($inicio, $fim)
     );
 
-    $mediaVolume = count($rows) > 0
-        ? array_sum(array_map(static function (array $row): float { return (float) $row['quantidade']; }, $rows)) / count($rows)
+    $rowsComCusto = array_values(array_filter($rows, static function (array $row): bool {
+        return $row['custo_unitario'] !== null;
+    }));
+    $quantidadeComCusto = array_sum(array_map(static function (array $row): float {
+        return (float) $row['quantidade'];
+    }, $rowsComCusto));
+    $resultadoBrutoConhecido = array_sum(array_map(static function (array $row): float {
+        return (float) $row['lucro_bruto'];
+    }, $rowsComCusto));
+    $custoTotalConhecido = array_sum(array_map(static function (array $row): float {
+        return (float) $row['custo_unitario'] * (float) $row['quantidade'];
+    }, $rowsComCusto));
+    $mediaVolume = count($rowsComCusto) > 0
+        ? $quantidadeComCusto / count($rowsComCusto)
         : 0;
-    $mediaMargem = count($rows) > 0
-        ? array_sum(array_map(static function (array $row): float { return (float) $row['margem_unitaria']; }, $rows)) / count($rows)
+    $mediaMargem = count($rowsComCusto) > 0
+        ? array_sum(array_map(static function (array $row): float { return (float) $row['margem_unitaria']; }, $rowsComCusto)) / count($rowsComCusto)
         : 0;
+    $classificacaoComparativaDisponivel = count($rowsComCusto) >= 2;
 
     foreach ($rows as &$row) {
+        if ($row['custo_unitario'] === null) {
+            $row['classificacao'] = 'Sem custo';
+            continue;
+        }
+        if (!$classificacaoComparativaDisponivel) {
+            $row['classificacao'] = 'Sem base comparativa';
+            continue;
+        }
         $volumeAlto = (float) $row['quantidade'] >= $mediaVolume;
         $margemAlta = (float) $row['margem_unitaria'] >= $mediaMargem;
         $row['classificacao'] = $volumeAlto
@@ -391,28 +414,31 @@ function relatorioEngenharia(PDO $db, string $inicio, string $fim): array
     unset($row);
 
     return [
+        'descricao' => 'A margem bruta é estimada apenas para produtos com custo informado. O custo atual do cadastro é aplicado também às vendas históricas; impostos, taxas, mão de obra e ficha técnica não estão incluídos. A classificação compara as médias do período e só é calculada quando há pelo menos dois produtos com custo.',
         'colunas' => [
             relatorioColumn('produto', 'Produto'),
             relatorioColumn('categoria', 'Categoria'),
             relatorioColumn('quantidade', 'Volume', 'numero'),
             relatorioColumn('custo_unitario', 'Custo unitário', 'moeda'),
             relatorioColumn('preco_medio', 'Preço médio', 'moeda'),
-            relatorioColumn('margem_unitaria', 'Margem unitária', 'moeda'),
-            relatorioColumn('lucro_bruto', 'Lucro bruto', 'moeda'),
+            relatorioColumn('margem_unitaria', 'Margem bruta unitária estimada', 'moeda'),
+            relatorioColumn('lucro_bruto', 'Margem bruta total estimada', 'moeda'),
             relatorioColumn('classificacao', 'Classificação', 'status'),
         ],
         'linhas' => $rows,
         'totais' => [
             'produto' => 'Total Geral',
             'quantidade' => array_sum(array_column($rows, 'quantidade')),
-            'custo_unitario' => array_sum(array_map(static function (array $row): float {
-                return (float) $row['custo_unitario'] * (int) $row['quantidade'];
-            }, $rows)) / max(1, array_sum(array_column($rows, 'quantidade'))),
+            'custo_unitario' => $quantidadeComCusto > 0
+                ? $custoTotalConhecido / $quantidadeComCusto
+                : null,
             'preco_medio' => array_sum(array_map(static function (array $row): float {
                 return (float) $row['preco_medio'] * (int) $row['quantidade'];
             }, $rows)) / max(1, array_sum(array_column($rows, 'quantidade'))),
-            'margem_unitaria' => array_sum(array_column($rows, 'lucro_bruto')) / max(1, array_sum(array_column($rows, 'quantidade'))),
-            'lucro_bruto' => array_sum(array_column($rows, 'lucro_bruto')),
+            'margem_unitaria' => $quantidadeComCusto > 0
+                ? $resultadoBrutoConhecido / $quantidadeComCusto
+                : null,
+            'lucro_bruto' => $quantidadeComCusto > 0 ? $resultadoBrutoConhecido : null,
         ],
     ];
 }
