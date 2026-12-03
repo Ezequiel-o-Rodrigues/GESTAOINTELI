@@ -2,71 +2,14 @@
     display: inline-flex;
     min-width: 0;
     align-items: center;
-    gap: 10px;
-    color: #fff;
-    font-family: 'Inter', sans-serif;
-    line-height: 1;
+    gap: 12px;
     vertical-align: middle;
 }
 
-.brand-logo__emblem {
+.brand-logo__image {
     display: block;
-    width: 38px;
+    width: auto;
     height: 38px;
-    flex: 0 0 38px;
-    overflow: visible;
-    transform-origin: center;
-    transition: transform 0.3s ease-out, filter 0.3s ease-out;
-}
-
-.brand-logo__background {
-    fill: #090D16;
-    stroke: rgba(148, 163, 184, 0.24);
-    stroke-width: 1;
-}
-
-.brand-logo__waves,
-.brand-logo__plate-enter,
-.brand-logo__cutlery-enter,
-.brand-logo__copy {
-    animation: brand-logo-enter 0.5s ease-out both;
-}
-
-.brand-logo__copy {
-    animation-delay: 0.08s;
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-}
-
-.brand-logo__colored {
-    transform-box: fill-box;
-    transform-origin: center;
-}
-
-.brand-logo__name {
-    color: #fff;
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.055em;
-    white-space: nowrap;
-}
-
-.brand-logo__apostrophe {
-    color: #34D399;
-    display: inline-block;
-    transition: transform 0.3s ease-out;
-}
-
-.brand-logo__byline {
-    align-self: flex-end;
-    color: #94A3B8;
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    white-space: nowrap;
 }
 
 .brand-logo__tenant {
@@ -81,78 +24,8 @@
     white-space: nowrap;
 }
 
-.brand-logo:hover .brand-logo__emblem {
-    transform: scale(1.04);
-    filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.35));
-}
-
-.brand-logo:hover .brand-logo__colored {
-    animation: color-pulse 0.9s ease-in-out infinite alternate;
-}
-
-.brand-logo:hover .brand-logo__apostrophe {
-    animation: apostrophe-pulse 0.8s ease-in-out infinite alternate;
-}
-
-.brand-logo.is-loading .brand-logo__emblem {
-    animation: pulseGlow 1.6s ease-in-out infinite;
-}
-
-@keyframes brand-logo-enter {
-    from {
-        opacity: 0;
-        transform: translateY(4px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes color-pulse {
-    from {
-        opacity: 0.65;
-        filter: drop-shadow(0 0 0 rgba(52, 211, 153, 0));
-    }
-    to {
-        opacity: 1;
-        filter: drop-shadow(0 0 3px rgba(52, 211, 153, 0.55));
-    }
-}
-
-@keyframes apostrophe-pulse {
-    from { transform: scale(1); }
-    to { transform: scale(1.12); }
-}
-
-@keyframes pulseGlow {
-    0%, 100% {
-        opacity: 0.72;
-        filter: drop-shadow(0 0 2px rgba(52, 211, 153, 0.18));
-    }
-    50% {
-        opacity: 1;
-        filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.4));
-    }
-}
-
 @media (max-width: 640px) {
-    .brand-logo__byline {
-        display: none;
-    }
-
     .brand-logo__tenant {
         max-width: 100px;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .brand-logo *,
-    .brand-logo::before,
-    .brand-logo::after {
-        animation-duration: 0.01ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.01ms !important;
     }
 }
