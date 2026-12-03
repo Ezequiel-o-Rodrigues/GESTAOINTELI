@@ -1,4 +1,4 @@
-.ezy-logo {
+.brand-logo {
     display: inline-flex;
     min-width: 0;
     align-items: center;
@@ -9,51 +9,44 @@
     vertical-align: middle;
 }
 
-.ezy-logo__emblem {
+.brand-logo__emblem {
     display: block;
-    width: 42px;
-    height: 42px;
-    flex: 0 0 42px;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
     overflow: visible;
-    transition: transform 0.3s ease-out;
     transform-origin: center;
+    transition: transform 0.3s ease-out, filter 0.3s ease-out;
 }
 
-.ezy-logo__background {
+.brand-logo__background {
     fill: #090D16;
     stroke: rgba(148, 163, 184, 0.24);
     stroke-width: 1;
 }
 
-.ezy-logo__waves,
-.ezy-logo__plate-enter,
-.ezy-logo__cutlery-enter,
-.ezy-logo__copy {
-    animation: ezy-logo-enter 0.5s ease-out both;
+.brand-logo__waves,
+.brand-logo__plate-enter,
+.brand-logo__cutlery-enter,
+.brand-logo__copy {
+    animation: brand-logo-enter 0.5s ease-out both;
 }
 
-.ezy-logo__plate {
-    transform-box: fill-box;
-    transform-origin: center;
-    transition: transform 0.35s ease-out;
-}
-
-.ezy-logo__cutlery {
-    transform-box: fill-box;
-    transform-origin: center;
-    transition: transform 0.35s ease-out;
-}
-
-.ezy-logo__copy {
+.brand-logo__copy {
+    animation-delay: 0.08s;
     display: flex;
     min-width: 0;
     flex-direction: column;
     justify-content: center;
     gap: 3px;
-    animation-delay: 0.08s;
 }
 
-.ezy-logo__name {
+.brand-logo__colored {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.brand-logo__name {
     color: #fff;
     font-size: 18px;
     font-weight: 700;
@@ -61,22 +54,22 @@
     white-space: nowrap;
 }
 
-.ezy-logo__apostrophe {
+.brand-logo__apostrophe {
     color: #34D399;
     display: inline-block;
     transition: transform 0.3s ease-out;
 }
 
-.ezy-logo__byline {
+.brand-logo__byline {
     align-self: flex-end;
     color: #94A3B8;
-    font-size: 9px;
+    font-size: 0.7rem;
     font-weight: 600;
     letter-spacing: 0.01em;
     white-space: nowrap;
 }
 
-.ezy-logo__tenant {
+.brand-logo__tenant {
     overflow: hidden;
     max-width: 180px;
     margin-left: 3px;
@@ -88,27 +81,24 @@
     white-space: nowrap;
 }
 
-.ezy-logo:hover .ezy-logo__emblem {
-    transform: scale(1.03);
+.brand-logo:hover .brand-logo__emblem {
+    transform: scale(1.04);
+    filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.35));
 }
 
-.ezy-logo:hover .ezy-logo__plate {
-    transform: rotate(-4deg);
+.brand-logo:hover .brand-logo__colored {
+    animation: color-pulse 0.9s ease-in-out infinite alternate;
 }
 
-.ezy-logo:hover .ezy-logo__cutlery {
-    transform: rotate(6deg);
+.brand-logo:hover .brand-logo__apostrophe {
+    animation: apostrophe-pulse 0.8s ease-in-out infinite alternate;
 }
 
-.ezy-logo:hover .ezy-logo__apostrophe {
-    animation: ezy-logo-pulse 0.8s ease-in-out infinite alternate;
+.brand-logo.is-loading .brand-logo__emblem {
+    animation: pulseGlow 1.6s ease-in-out infinite;
 }
 
-.ezy-logo.is-loading .ezy-logo__waves {
-    animation: ezy-logo-enter 0.5s ease-out both, ezy-logo-wave-pulse 1.2s ease-in-out infinite alternate;
-}
-
-@keyframes ezy-logo-enter {
+@keyframes brand-logo-enter {
     from {
         opacity: 0;
         transform: translateY(4px);
@@ -120,30 +110,47 @@
     }
 }
 
-@keyframes ezy-logo-wave-pulse {
-    from { opacity: 0.6; }
-    to { opacity: 1; }
+@keyframes color-pulse {
+    from {
+        opacity: 0.65;
+        filter: drop-shadow(0 0 0 rgba(52, 211, 153, 0));
+    }
+    to {
+        opacity: 1;
+        filter: drop-shadow(0 0 3px rgba(52, 211, 153, 0.55));
+    }
 }
 
-@keyframes ezy-logo-pulse {
+@keyframes apostrophe-pulse {
     from { transform: scale(1); }
     to { transform: scale(1.12); }
 }
 
+@keyframes pulseGlow {
+    0%, 100% {
+        opacity: 0.72;
+        filter: drop-shadow(0 0 2px rgba(52, 211, 153, 0.18));
+    }
+    50% {
+        opacity: 1;
+        filter: drop-shadow(0 0 8px rgba(52, 211, 153, 0.4));
+    }
+}
+
 @media (max-width: 640px) {
-    .ezy-logo__byline {
+    .brand-logo__byline {
         display: none;
     }
 
-    .ezy-logo__tenant {
+    .brand-logo__tenant {
         max-width: 100px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ezy-logo *,
-    .ezy-logo::before,
-    .ezy-logo::after {
+    .brand-logo *,
+    .brand-logo::before,
+    .brand-logo::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
