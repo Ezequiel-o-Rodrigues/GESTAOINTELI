@@ -564,8 +564,8 @@ main {
 
 .login-brand-logo {
     display: block;
-    width: auto;
-    height: 88px;
+    width: 240px;
+    height: auto;
     max-width: 100%;
     margin-bottom: 24px;
     object-fit: contain;
