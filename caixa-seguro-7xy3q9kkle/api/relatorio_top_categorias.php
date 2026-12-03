@@ -20,7 +20,7 @@ try {
               JOIN comandas c ON ic.comanda_id = c.id
               WHERE c.status = 'fechada'
                 AND ic.cancelado_em IS NULL
-                AND c.data_venda >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+                AND COALESCE(c.data_finalizacao, c.data_venda) >= DATE_SUB(NOW(), INTERVAL 30 DAY)
               GROUP BY cat.id, cat.nome
               ORDER BY valor_total DESC
               LIMIT 8";

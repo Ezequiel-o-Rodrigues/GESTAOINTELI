@@ -27,10 +27,6 @@ try {
         )
     ");
     
-    // Adicionar colunas se não existirem
-    $db->exec("ALTER TABLE perdas_estoque ADD COLUMN IF NOT EXISTS estoque_esperado INT NOT NULL DEFAULT 0");
-    $db->exec("ALTER TABLE perdas_estoque ADD COLUMN IF NOT EXISTS estoque_real INT NOT NULL DEFAULT 0");
-    
     // Query para detectar perdas não visualizadas
     $query = "SELECT 
                 p.id as produto_id,

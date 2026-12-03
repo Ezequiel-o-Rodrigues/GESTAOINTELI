@@ -20,16 +20,16 @@ try {
         $query = "SELECT * FROM view_vendas_mensais WHERE ano = :ano ORDER BY mes";
     } else {
         $query = "SELECT 
-                    CONCAT(YEAR(data_venda), '-', LPAD(MONTH(data_venda), 2, '0')) as mes_ano,
-                    YEAR(data_venda) as ano,
-                    MONTH(data_venda) as mes,
+                    CONCAT(YEAR(COALESCE(data_finalizacao, data_venda)), '-', LPAD(MONTH(COALESCE(data_finalizacao, data_venda)), 2, '0')) as mes_ano,
+                    YEAR(COALESCE(data_finalizacao, data_venda)) as ano,
+                    MONTH(COALESCE(data_finalizacao, data_venda)) as mes,
                     COUNT(id) as total_comandas,
                     COALESCE(SUM(valor_total), 0) as valor_total_vendas,
                     COALESCE(SUM(taxa_gorjeta), 0) as total_gorjetas,
                     COALESCE(AVG(valor_total), 0) as ticket_medio
                   FROM comandas 
-                  WHERE status = 'fechada' AND YEAR(data_venda) = :ano
-                  GROUP BY YEAR(data_venda), MONTH(data_venda)
+                  WHERE status = 'fechada' AND YEAR(COALESCE(data_finalizacao, data_venda)) = :ano
+                  GROUP BY YEAR(COALESCE(data_finalizacao, data_venda)), MONTH(COALESCE(data_finalizacao, data_venda))
                   ORDER BY mes";
     }
     

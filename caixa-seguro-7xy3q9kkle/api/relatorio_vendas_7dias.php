@@ -14,15 +14,15 @@ try {
     $dataFim = date('Y-m-d');
     
     $query = "SELECT 
-                DATE(data_venda) as data,
+                DATE(COALESCE(data_finalizacao, data_venda)) as data,
                 COUNT(id) as total_comandas,
                 COALESCE(SUM(valor_total), 0) as valor_total,
                 COALESCE(SUM(taxa_gorjeta), 0) as total_gorjetas,
                 COALESCE(AVG(valor_total), 0) as ticket_medio
               FROM comandas 
               WHERE status = 'fechada' 
-                AND DATE(data_venda) BETWEEN :data_inicio AND :data_fim
-              GROUP BY DATE(data_venda)
+                AND DATE(COALESCE(data_finalizacao, data_venda)) BETWEEN :data_inicio AND :data_fim
+              GROUP BY DATE(COALESCE(data_finalizacao, data_venda))
               ORDER BY data";
     
     $stmt = $db->prepare($query);

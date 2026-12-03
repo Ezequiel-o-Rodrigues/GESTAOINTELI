@@ -108,7 +108,6 @@ function relatorioVendas(PDO $db, string $inicio, string $fim): array
         'itens_comanda' => ['comanda_id', 'produto_id', 'quantidade', 'preco_unitario', 'subtotal'],
         'produtos' => ['id', 'nome', 'categoria_id'],
         'categorias' => ['id', 'nome'],
-        'comprovantes_venda' => ['comanda_id'],
     ]);
 
     $cancelFilter = relatorioColumnExists($db, 'itens_comanda', 'cancelado_em')
@@ -125,7 +124,6 @@ function relatorioVendas(PDO $db, string $inicio, string $fim): array
          JOIN produtos p ON p.id = ic.produto_id
          LEFT JOIN categorias cat ON cat.id = p.categoria_id
          WHERE c.status = 'fechada'
-           AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
            AND " . relatorioComandaPeriodoSql() . "
          GROUP BY p.id, p.nome, cat.nome
          ORDER BY faturamento DESC",
@@ -182,7 +180,6 @@ function relatorioFechamentoTurnos(PDO $db, string $inicio, string $fim): array
     relatorioRequireSchema($db, [
         'turnos_caixa' => ['id', 'data_abertura', 'data_fechamento', 'status', 'aberto_por_nome_snapshot'],
         'comandas' => ['turno_caixa_id', 'status', 'valor_total', 'data_finalizacao'],
-        'comprovantes_venda' => ['comanda_id'],
     ]);
 
     $paymentColumn = relatorioFirstColumn($db, 'comandas', ['forma_pagamento', 'metodo_pagamento']);
@@ -207,7 +204,6 @@ function relatorioFechamentoTurnos(PDO $db, string $inicio, string $fim): array
          FROM turnos_caixa t
          LEFT JOIN comandas c ON c.turno_caixa_id = t.id
               AND c.status = 'fechada'
-              AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
          WHERE t.data_abertura >= :inicio
            AND t.data_abertura < DATE_ADD(:fim, INTERVAL 1 DAY)
          GROUP BY t.id, t.aberto_por_nome_snapshot, t.data_abertura, t.data_fechamento,
@@ -293,7 +289,6 @@ function relatorioMetas(PDO $db, string $inicio, string $fim): array
     relatorioRequireSchema($db, [
         'metas_vendas' => ['id', 'titulo', 'valor_alvo', 'data_inicio', 'data_fim', 'status'],
         'comandas' => ['id', 'status', 'valor_total', 'data_finalizacao', 'data_venda'],
-        'comprovantes_venda' => ['comanda_id'],
     ]);
 
     $rows = relatorioRun(
@@ -311,7 +306,6 @@ function relatorioMetas(PDO $db, string $inicio, string $fim): array
                    AND c.data_venda >= GREATEST(m.data_inicio, :inicio_venda)
                    AND c.data_venda < DATE_ADD(LEAST(m.data_fim, :fim_venda), INTERVAL 1 DAY))
               )
-              AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
          WHERE m.status = 'ativa'
            AND m.data_inicio <= :fim_meta AND m.data_fim >= :inicio_meta
          GROUP BY m.id, m.titulo, m.data_inicio, m.data_fim, m.valor_alvo
@@ -366,7 +360,6 @@ function relatorioEngenharia(PDO $db, string $inicio, string $fim): array
         'itens_comanda' => ['comanda_id', 'produto_id', 'quantidade', 'preco_unitario', 'subtotal'],
         'produtos' => ['id', 'nome', 'custo', 'categoria_id'],
         'categorias' => ['id', 'nome'],
-        'comprovantes_venda' => ['comanda_id'],
     ]);
     $cancelFilter = relatorioColumnExists($db, 'itens_comanda', 'cancelado_em')
         ? ' AND ic.cancelado_em IS NULL'
@@ -384,7 +377,6 @@ function relatorioEngenharia(PDO $db, string $inicio, string $fim): array
          JOIN produtos p ON p.id = ic.produto_id
          LEFT JOIN categorias cat ON cat.id = p.categoria_id
          WHERE c.status = 'fechada'
-           AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
            AND " . relatorioComandaPeriodoSql() . "
          GROUP BY p.id, p.nome, cat.nome, p.custo
          ORDER BY lucro_bruto DESC",
@@ -439,7 +431,6 @@ function relatorioGiroMesas(PDO $db, string $inicio, string $fim): array
     relatorioRequireSchema($db, [
         'comandas' => ['id', 'status', 'valor_total', 'created_at', 'data_finalizacao', 'data_venda', 'mesa_id'],
         'mesas' => ['id', 'numero'],
-        'comprovantes_venda' => ['comanda_id'],
     ]);
 
     $rows = relatorioRun(
@@ -462,7 +453,6 @@ function relatorioGiroMesas(PDO $db, string $inicio, string $fim): array
                 AND c.data_venda >= :inicio_venda
                 AND c.data_venda < DATE_ADD(:fim_venda, INTERVAL 1 DAY))
            )
-           AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
          GROUP BY m.id, m.numero, HOUR(COALESCE(c.data_finalizacao, c.data_venda))
          ORDER BY HOUR(COALESCE(c.data_finalizacao, c.data_venda)), m.numero",
         [
@@ -622,7 +612,6 @@ function relatorioGorjetas(PDO $db, string $inicio, string $fim): array
         'turnos_caixa_participantes' => ['turno_caixa_id', 'funcionario_id'],
         'turnos_caixa' => ['id', 'status', 'data_fechamento', 'total_taxa_servico'],
         'comandas' => ['turno_caixa_id', 'status'],
-        'comprovantes_venda' => ['comanda_id'],
         'funcionarios' => ['id', 'nome', 'categoria'],
     ]);
     $employeeColumn = relatorioColumnExists($db, 'gorjeta_distribuicoes_turno', 'funcionario_id')
@@ -648,7 +637,6 @@ function relatorioGorjetas(PDO $db, string $inicio, string $fim): array
            AND EXISTS (
                SELECT 1 FROM comandas c
                WHERE c.turno_caixa_id = t.id AND c.status = 'fechada'
-                 AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
            )
          GROUP BY f.id, f.nome, f.categoria
          ORDER BY valor_liquido DESC, f.nome",
@@ -668,7 +656,6 @@ function relatorioGorjetas(PDO $db, string $inicio, string $fim): array
            AND EXISTS (
                SELECT 1 FROM comandas c
                WHERE c.turno_caixa_id = t.id AND c.status = 'fechada'
-                 AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
            )",
         [':inicio' => $inicio, ':fim' => $fim]
     );
@@ -696,7 +683,6 @@ function relatorioDesempenhoGarcons(PDO $db, string $inicio, string $fim): array
     relatorioRequireSchema($db, [
         'comandas' => ['id', 'status', 'valor_total', 'data_venda', 'data_finalizacao', 'garcom_id'],
         'garcons' => ['id', 'nome'],
-        'comprovantes_venda' => ['comanda_id'],
     ]);
 
     $rows = relatorioRun(
@@ -707,7 +693,6 @@ function relatorioDesempenhoGarcons(PDO $db, string $inicio, string $fim): array
          FROM comandas c
          JOIN garcons g ON g.id = c.garcom_id
          WHERE c.status = 'fechada'
-           AND EXISTS (SELECT 1 FROM comprovantes_venda cv WHERE cv.comanda_id = c.id)
            AND " . relatorioComandaPeriodoSql() . "
          GROUP BY g.id, g.nome
          ORDER BY faturamento DESC",

@@ -252,7 +252,7 @@ class Relatorios {
 
     async carregarAlertasPerda() {
         try {
-            const response = await fetch('../../api/relatorio_alertas_perda_corrigido.php');
+            const response = await fetch('../../api/relatorio_alertas_perda.php');
             const dados = await response.json();
 
             if (dados.success) {
