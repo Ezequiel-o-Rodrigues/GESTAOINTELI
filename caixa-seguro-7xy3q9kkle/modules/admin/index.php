@@ -644,12 +644,14 @@ require_once __DIR__ . '/../../includes/header.php';
             </header>
             <div class="module-grid" aria-label="Áreas de administração">
                 <a class="module-card module-card--orange" href="<?= htmlspecialchars($adminRoutes['usuarios'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
                     <h2>Usuários</h2>
                     <p>Gerencie contas, perfis de acesso e permissões da equipe.</p>
                     <span class="module-card-action">Acessar usuários</span>
                 </a>
                 <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['mapa-mesas'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-icon" aria-hidden="true"><i class="bi bi-grid-3x3-gap"></i></span>
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
                     <h2>Mapeamento de mesas</h2>
                     <p>Organize ambientes, mesas e o layout visual do salão.</p>

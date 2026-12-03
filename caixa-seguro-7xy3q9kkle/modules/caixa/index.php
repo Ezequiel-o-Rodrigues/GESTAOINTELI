@@ -109,6 +109,9 @@ try {
     <title>Caixa - Sistema Restaurante</title>
     <link rel="stylesheet" href="<?= htmlspecialchars(PathConfig::url('css/style.css'), ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         * {
             margin: 0;
@@ -728,7 +731,7 @@ try {
                 <?= htmlspecialchars($categoria_data['categoria_nome']) ?>
                 <span class="contador-categoria">(<?= count($categoria_data['produtos']) ?>)</span>
             </div>
-            <div class="produtos-grid">
+            <div class="produtos-grid pos-grid">
                 <?php foreach($categoria_data['produtos'] as $produto): ?>
                 <?php
                     $imagemProduto = menuResolveImageSource(
@@ -738,7 +741,7 @@ try {
                         $base_path . '../public/images/menu/'
                     );
                 ?>
-                <div class="produto-card" 
+                <div class="produto-card<?= $imagemProduto === ($base_path . '../public/images/menu/default.png') ? ' produto-card--sem-imagem' : '' ?>"
                      data-produto-id="<?= $produto['id'] ?>"
                      data-produto-nome="<?= htmlspecialchars($produto['nome']) ?>"
                      data-produto-preco="<?= $produto['preco'] ?>"
@@ -749,18 +752,24 @@ try {
                      aria-label="Adicionar <?= htmlspecialchars($produto['nome'], ENT_QUOTES, 'UTF-8') ?> à comanda"
                      onclick="adicionarProduto(<?= (int) $produto['id'] ?>, <?= htmlspecialchars(json_encode($produto['nome'], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP), ENT_QUOTES, 'UTF-8') ?>, <?= json_encode((float) $produto['preco']) ?>)"
                      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
-                    <img
-                        class="produto-imagem"
-                        src="<?= htmlspecialchars($imagemProduto, ENT_QUOTES, 'UTF-8') ?>"
-                        alt=""
-                        loading="lazy"
-                        onerror="this.onerror=null;this.src='<?= htmlspecialchars($base_path . '../public/images/menu/default.png', ENT_QUOTES, 'UTF-8') ?>'"
-                    >
+                    <div class="produto-visual">
+                        <img
+                            class="produto-imagem"
+                            src="<?= htmlspecialchars($imagemProduto, ENT_QUOTES, 'UTF-8') ?>"
+                            alt=""
+                            loading="lazy"
+                            onerror="this.onerror=null;this.src='<?= htmlspecialchars($base_path . '../public/images/menu/default.png', ENT_QUOTES, 'UTF-8') ?>'"
+                        >
+                        <span class="produto-image-placeholder" aria-hidden="true">
+                            <i class="bi bi-image"></i>
+                            <span>Sem imagem</span>
+                        </span>
+                        <div class="produto-estoque <?= $produto['estoque_atual'] <= $produto['estoque_minimo'] ? 'estoque-baixo' : '' ?>">
+                            Est: <?= $produto['estoque_atual'] ?>
+                        </div>
+                    </div>
                     <div class="produto-nome"><?= htmlspecialchars($produto['nome']) ?></div>
                     <div class="produto-preco">R$ <?= number_format($produto['preco'], 2, ',', '.') ?></div>
-                    <div class="produto-estoque <?= $produto['estoque_atual'] <= $produto['estoque_minimo'] ? 'estoque-baixo' : '' ?>">
-                        Est: <?= $produto['estoque_atual'] ?>
-                    </div>
                     <span class="cash-product-add"><i class="bi bi-cart-plus" aria-hidden="true"></i> Adicionar</span>
                 </div>
                 <?php endforeach; ?>

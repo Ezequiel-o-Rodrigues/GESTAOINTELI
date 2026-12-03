@@ -97,12 +97,12 @@
         const firstName = root.dataset.firstName || 'equipe';
         const roleLabels = { admin: 'Administrador', rh: 'Recursos Humanos', caixa: 'Operador de caixa', estoque: 'Operador de estoque', garcom: 'Garçom' };
         const modules = [
-            { key: 'caixa', title: 'Frente de caixa', description: 'Abra comandas, registre itens e conclua vendas.', href: root.dataset.cashUrl, accent: 'orange' },
-            { key: 'estoque', title: 'Controle de estoque', description: 'Acompanhe produtos, entradas e inventários.', href: root.dataset.stockUrl, accent: 'amber' },
-            { key: 'relatorios', title: 'Relatórios', description: 'Consulte vendas, desempenho e indicadores.', href: root.dataset.reportsUrl, accent: 'blue' },
-            { key: 'admin', title: 'Administração', description: 'Gerencie usuários, garçons e configurações.', href: root.dataset.adminUrl, accent: 'violet' },
-            { key: 'rh', title: 'Recursos Humanos', description: 'Gerencie funcionários, metas e folha de pagamentos.', href: root.dataset.rhUrl, accent: 'blue' },
-            { key: 'cardapio', title: 'Cardápio público', description: 'Atualize os itens exibidos aos clientes.', href: root.dataset.menuUrl, accent: 'green' },
+            { key: 'caixa', title: 'Frente de caixa', description: 'Abra comandas, registre itens e conclua vendas.', href: root.dataset.cashUrl, accent: 'orange', icon: 'bi-cash-stack' },
+            { key: 'estoque', title: 'Controle de estoque', description: 'Acompanhe produtos, entradas e inventários.', href: root.dataset.stockUrl, accent: 'amber', icon: 'bi-box-seam' },
+            { key: 'relatorios', title: 'Relatórios', description: 'Consulte vendas, desempenho e indicadores.', href: root.dataset.reportsUrl, accent: 'blue', icon: 'bi-bar-chart-line' },
+            { key: 'admin', title: 'Administração', description: 'Gerencie usuários, garçons e configurações.', href: root.dataset.adminUrl, accent: 'violet', icon: 'bi-gear' },
+            { key: 'rh', title: 'Recursos Humanos', description: 'Gerencie funcionários, metas e folha de pagamentos.', href: root.dataset.rhUrl, accent: 'blue', icon: 'bi-person-vcard' },
+            { key: 'cardapio', title: 'Cardápio público', description: 'Atualize os itens exibidos aos clientes.', href: root.dataset.menuUrl, accent: 'green', icon: 'bi-journal-text' },
         ].filter((module) => module.key === 'cardapio'
             ? role === 'admin'
             : role === 'rh'
@@ -126,6 +126,9 @@
                     className: `module-card module-card--${module.accent}`,
                     href: module.href
                 },
+                    h('span', { className: 'module-card-icon', 'aria-hidden': 'true' },
+                        h('i', { className: `bi ${module.icon}` })
+                    ),
                     h('span', { className: 'module-card-kicker' }, 'MÓDULO'),
                     h('h2', null, module.title),
                     h('p', null, module.description),
