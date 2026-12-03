@@ -515,6 +515,7 @@ try {
 .table-analise-estoque .analise-thead th {
     padding: 12px 14px !important;
     border-bottom: 1px solid #e2e8f0 !important;
+    border-left: 1px solid #e2e8f0 !important;
     background: #f8fafc !important;
     color: #64748b !important;
     font-size: 0.75rem !important;
@@ -524,13 +525,31 @@ try {
     vertical-align: middle !important;
 }
 
+.resultados-relatorio .table thead th:last-child,
+.resultados-relatorio .table tbody td:last-child,
+.resultados-relatorio .table tfoot th:last-child,
+.resultados-relatorio .table tfoot td:last-child {
+    border-right: 1px solid #e2e8f0 !important;
+}
+
+.resultados-relatorio .table thead th.valor-numerico {
+    text-align: right !important;
+}
+
 .resultados-relatorio .table tbody td,
 .table-analise-estoque tbody td {
     padding: 12px 14px !important;
     border-bottom: 1px solid #e2e8f0 !important;
+    border-left: 1px solid #e2e8f0 !important;
     background: #fff !important;
     color: #334155 !important;
     vertical-align: middle !important;
+}
+
+.resultados-relatorio .table tfoot th,
+.resultados-relatorio .table tfoot td {
+    border-left: 1px solid #e2e8f0 !important;
+    border-top: 1px solid #cbd5e1 !important;
 }
 
 .resultados-relatorio .table tbody tr:hover > td,
@@ -861,9 +880,16 @@ html.dark-theme .filtros-data-container .card-header {
 }
 
 html.dark-theme .resultados-relatorio .table tbody td,
-html.dark-theme .table-analise-estoque tbody td {
+html.dark-theme .table-analise-estoque tbody td,
+html.dark-theme .resultados-relatorio .table tfoot th,
+html.dark-theme .resultados-relatorio .table tfoot td {
     border-color: #334155 !important;
     background: #172033 !important;
+}
+
+html.dark-theme .resultados-relatorio .table tfoot th,
+html.dark-theme .resultados-relatorio .table tfoot td {
+    background: #1e293b !important;
 }
 
 html.dark-theme .resultados-relatorio .table tbody tr:hover > td,
