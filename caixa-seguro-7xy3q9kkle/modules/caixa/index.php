@@ -704,6 +704,26 @@ try {
             <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btn-fechar-turno" hidden>Fechar turno e distribuir</button>
         </div>
 
+        <div class="modal fade" id="modalExcecaoTurno" tabindex="-1" aria-labelledby="modalExcecaoTurnoTitulo" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="modalExcecaoTurnoTitulo">Abrir turno fora do horário</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>O horário atual não corresponde a nenhum turno configurado. Informe o motivo para registrar esta exceção.</p>
+                        <label class="form-label" for="justificativaExcecaoTurno">Justificativa</label>
+                        <textarea class="form-control" id="justificativaExcecaoTurno" maxlength="500" rows="3" required></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-primary" id="confirmarExcecaoTurno">Abrir turno</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="filtros-container">
             <label class="cash-filter-search" for="search-produto">
                 <i class="bi bi-search" aria-hidden="true"></i>

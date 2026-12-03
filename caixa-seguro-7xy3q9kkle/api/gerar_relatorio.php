@@ -185,6 +185,8 @@ function relatorioFechamentoTurnos(PDO $db, string $inicio, string $fim): array
     $paymentColumn = relatorioFirstColumn($db, 'comandas', ['forma_pagamento', 'metodo_pagamento']);
     $expectedColumn = relatorioFirstColumn($db, 'turnos_caixa', ['valor_esperado']);
     $countedColumn = relatorioFirstColumn($db, 'turnos_caixa', ['valor_conferido', 'valor_contado']);
+    $hasTurnNameSnapshot = relatorioColumnExists($db, 'turnos_caixa', 'turno_nome_snapshot');
+    $hasExceptionReason = relatorioColumnExists($db, 'turnos_caixa', 'abertura_excepcional_justificativa');
 
     $select = [
         't.id AS turno_id',
@@ -213,6 +215,20 @@ function relatorioFechamentoTurnos(PDO $db, string $inicio, string $fim): array
         'comandas_fechadas' => 0,
         'faturamento' => 0,
     ];
+
+    if ($hasTurnNameSnapshot) {
+        $select[] = "COALESCE(NULLIF(t.turno_nome_snapshot, ''), CONCAT('Turno #', t.id)) AS turno_nome";
+        $groupBy[] = 't.turno_nome_snapshot';
+        $columns[] = relatorioColumn('turno_nome', 'Nome do turno');
+        $totals['turno_nome'] = 'Total Geral';
+    }
+
+    if ($hasExceptionReason) {
+        $select[] = 't.abertura_excepcional_justificativa AS justificativa_excecao';
+        $groupBy[] = 't.abertura_excepcional_justificativa';
+        $columns[] = relatorioColumn('justificativa_excecao', 'Justificativa de exceção');
+        $totals['justificativa_excecao'] = '';
+    }
 
     if ($paymentColumn !== null) {
         $select[] = "COALESCE(SUM(CASE WHEN LOWER(c.`{$paymentColumn}`) = 'dinheiro' THEN c.valor_total ELSE 0 END), 0) AS dinheiro";
@@ -263,7 +279,7 @@ function relatorioFechamentoTurnos(PDO $db, string $inicio, string $fim): array
     );
 
     foreach (array_keys($totals) as $key) {
-        if ($key !== 'turno_id') {
+        if (!in_array($key, ['turno_id', 'turno_nome', 'justificativa_excecao'], true)) {
             $totals[$key] = array_sum(array_column($rows, $key));
         }
     }

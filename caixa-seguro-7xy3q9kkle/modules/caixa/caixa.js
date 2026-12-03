@@ -16,6 +16,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         this.carregando = false;
         this.caixaSessaoAberta = false;
         this.previewFechamentoCaixa = false;
+        this.turnoForaHorario = false;
         
         this.init();
     }
@@ -52,6 +53,17 @@ if (window.CaixaSystemAlreadyLoaded) {
         if (openShiftButton) openShiftButton.addEventListener('click', () => this.processarTurno('open'));
         const closeShiftButton = document.getElementById('btn-fechar-turno');
         if (closeShiftButton) closeShiftButton.addEventListener('click', () => this.processarTurno('close'));
+        const confirmExceptionButton = document.getElementById('confirmarExcecaoTurno');
+        if (confirmExceptionButton) {
+            confirmExceptionButton.addEventListener('click', () => {
+                const reason = document.getElementById('justificativaExcecaoTurno');
+                if (!reason || !reason.value.trim()) {
+                    if (reason) reason.reportValidity();
+                    return;
+                }
+                this.processarTurno('open', reason.value.trim());
+            });
+        }
         const transferButton = document.getElementById('btn-transferir-titular');
         if (transferButton) transferButton.addEventListener('click', () => this.abrirTransferenciaTitular());
         const cancelTransferButton = document.getElementById('cancelarTransferenciaTitular');
@@ -139,15 +151,18 @@ if (window.CaixaSystemAlreadyLoaded) {
             }
 
             const turnoAberto = !!data.turno;
+            this.turnoForaHorario = !!data.fora_horario;
             const precisaTurno = (data.taxa_ativa && Number(data.percentual_taxa_equipe) > 0)
                 || (data.taxa_ativa && data.modalidade === 'global' && Number(data.percentual_taxa_garcons) > 0);
             const podeAbrirTurno = data.modalidade === 'global' || precisaTurno;
             panel.hidden = !podeAbrirTurno && !turnoAberto;
             panel.classList.toggle('d-flex', !panel.hidden);
             if (!turnoAberto) {
-                status.textContent = data.taxa_ativa
-                    ? 'Nenhum turno aberto. Abra um turno para iniciar a distribuição global.'
-                    : 'Taxa desativada. O turno pode ser aberto antes de ativá-la.';
+                if (data.turno_previsto) {
+                    status.textContent = `Nenhum turno aberto. Horário atual: ${data.turno_previsto.nome} (${data.turno_previsto.hora_inicio}–${data.turno_previsto.hora_fim}).`;
+                } else {
+                    status.textContent = 'Nenhum turno configurado para o horário atual. A abertura exigirá justificativa.';
+                }
                 if (participants) participants.textContent = '';
                 openButton.hidden = !podeAbrirTurno;
                 closeButton.hidden = true;
@@ -157,7 +172,10 @@ if (window.CaixaSystemAlreadyLoaded) {
             const openedAt = data.turno.data_abertura
                 ? new Date(data.turno.data_abertura.replace(' ', 'T')).toLocaleString('pt-BR')
                 : '';
-            status.textContent = `Turno #${data.turno.id} aberto${openedAt ? ` desde ${openedAt}` : ''}.`;
+            const turnoNome = data.turno.turno_nome_snapshot || `#${data.turno.id}`;
+            const exceptionReason = data.turno.abertura_excepcional_justificativa;
+            status.textContent = `Turno ${turnoNome} (#${data.turno.id}) aberto${openedAt ? ` desde ${openedAt}` : ''}.`;
+            if (exceptionReason) status.textContent += ` Exceção: ${exceptionReason}.`;
             if (participants) {
                 const waiterNames = (data.participantes || []).map((person) => person.nome_snapshot).filter(Boolean);
                 const teamNames = (data.participantes_equipe || []).map((person) => person.nome_snapshot).filter(Boolean);
@@ -461,26 +479,43 @@ if (window.CaixaSystemAlreadyLoaded) {
         }
     }
 
-    async processarTurno(action) {
+    async processarTurno(action, justification = '') {
+        if (action === 'open' && this.turnoForaHorario && !justification) {
+            const reason = document.getElementById('justificativaExcecaoTurno');
+            if (reason) reason.value = '';
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalExcecaoTurno')).show();
+            return;
+        }
         const button = document.getElementById(action === 'open' ? 'btn-abrir-turno' : 'btn-fechar-turno');
+        const exceptionButton = document.getElementById('confirmarExcecaoTurno');
         if (button) button.disabled = true;
+        if (action === 'open' && exceptionButton) exceptionButton.disabled = true;
         try {
             const response = await fetch(this.apiUrl('turno_caixa.php'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, csrf_token: window.appConfig.cashierCsrfToken })
+                body: JSON.stringify({
+                    action,
+                    justificativa: justification,
+                    csrf_token: window.appConfig.cashierCsrfToken
+                })
             });
             const data = await response.json();
             if (!response.ok || !data.success) {
                 throw new Error(data.message || 'Não foi possível processar o turno.');
+            }
+            if (action === 'open') {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalExcecaoTurno')).hide();
             }
             this.mostrarToast(data.message, 'success');
             await this.carregarStatusTurno();
             if (window.comandasAbertasUI) window.comandasAbertasUI.load();
         } catch (error) {
             this.mostrarToast(error.message || 'Não foi possível processar o turno.', 'error');
+            await this.carregarStatusTurno();
         } finally {
             if (button) button.disabled = false;
+            if (action === 'open' && exceptionButton) exceptionButton.disabled = false;
         }
     }
 

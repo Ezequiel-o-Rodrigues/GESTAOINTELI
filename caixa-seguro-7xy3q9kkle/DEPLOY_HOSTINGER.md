@@ -124,6 +124,16 @@ na abertura do turno. A taxa cobrada do cliente é a soma dos valores calculados
 para as duas fatias, e a antiga comissão por item deixa de ser gerada em novos
 lançamentos.
 
+Para configurar os horários dos turnos operacionais, execute
+`migracao_turnos_operacionais_configuraveis.sql` depois de
+`migracao_motor_gorjetas.sql` e antes de publicar esta versão. O administrador
+configura quantos turnos diários desejar, com nome e horários; os horários não
+podem se sobrepor e podem atravessar a meia-noite. Ao abrir o turno no Caixa,
+o sistema associa o turno correspondente ao horário atual. A abertura e o
+fechamento continuam manuais. Fora dos horários configurados, a abertura exige
+uma justificativa, que fica registrada no histórico do turno. A configuração
+fica em **Administração > Turnos**.
+
 Para habilitar as categorias operacionais, faça backup e execute
 `migracao_categoria_funcionarios.sql` depois das migrações do motor de gorjetas,
 do vínculo com usuários e das duas fatias. Em seguida, execute

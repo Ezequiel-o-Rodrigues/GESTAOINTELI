@@ -7,10 +7,12 @@ $isRhUser = currentUserRole() === 'rh';
 
 require_once PathConfig::config('database.php');
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/turnos-config.php';
 
 $adminRoutes = [
     'inicio' => PathConfig::modules('admin/'),
     'usuarios' => PathConfig::modules('admin/usuarios.php'),
+    'turnos' => PathConfig::modules('admin/turnos.php'),
     'taxa-servico' => PathConfig::modules('admin/taxa-servico.php'),
     'funcionarios' => PathConfig::modules('admin/funcionarios.php'),
     'metas' => PathConfig::modules('admin/metas.php'),
@@ -23,6 +25,7 @@ $adminRedirectUrl = $isRhUser
     : $adminRoutes[$adminPage];
 $adminPageTitles = [
     'usuarios' => 'Usuários',
+    'turnos' => 'Turnos',
     'taxa-servico' => 'Taxa de serviço',
     'funcionarios' => 'Funcionários',
     'metas' => 'Metas e pagamentos',
@@ -46,6 +49,10 @@ $hasTeamRateioColumn = adminColumnExists($db, 'usuarios', 'participa_rateio_equi
 $hasFuncionarioTable = adminColumnExists($db, 'funcionarios', 'id');
 $hasFuncionarioSalaryColumn = adminColumnExists($db, 'funcionarios', 'salario');
 $hasUsuarioFuncionarioColumn = adminColumnExists($db, 'usuarios', 'funcionario_id');
+$hasShiftConfigTable = adminColumnExists($db, 'turnos_configurados', 'id')
+    && adminColumnExists($db, 'turnos_caixa', 'turno_configuracao_id')
+    && adminColumnExists($db, 'turnos_caixa', 'turno_nome_snapshot')
+    && adminColumnExists($db, 'turnos_caixa', 'abertura_excepcional_justificativa');
 $categoriasFuncionarios = [
     'cozinha' => 'Cozinha',
     'cumim' => 'Cumim',
@@ -78,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (in_array($action, [
             'save_user', 'toggle_user', 'delete_user', 'save_tip_settings', 'save_funcionario_usuario',
-            'save_garcom', 'toggle_garcom', 'remove_garcom', 'toggle_mapa_mesas'
+            'save_garcom', 'toggle_garcom', 'remove_garcom', 'toggle_mapa_mesas', 'save_turnos_config'
         ], true)
             && !hash_equals($_SESSION['csrf_admin_user'], (string) ($_POST['csrf_token'] ?? ''))) {
             throw new Exception('A sessão do formulário expirou. Atualize a página e tente novamente.');
@@ -295,6 +302,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $db->commit();
             $_SESSION['sucesso'] = 'Configurações da taxa de serviço salvas. Aplicam-se aos próximos fechamentos.';
+            header('Location: ' . $adminRedirectUrl);
+            exit;
+        }
+
+        if ($action === 'save_turnos_config') {
+            if (!$hasShiftConfigTable) {
+                throw new Exception('Execute migracao_turnos_operacionais_configuraveis.sql antes de configurar os turnos.');
+            }
+            $turnosEnviados = $_POST['turnos'] ?? null;
+            if (!is_array($turnosEnviados)) {
+                throw new Exception('Informe ao menos um turno com horários válidos.');
+            }
+            $turnos = normalizarTurnosConfigurados($turnosEnviados);
+            $stmt = $db->query('SELECT id FROM turnos_configurados');
+            $existingIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+            foreach ($turnos as $turno) {
+                if ($turno['id'] !== null && !in_array($turno['id'], $existingIds, true)) {
+                    throw new Exception('Um dos turnos enviados não existe mais. Atualize a página e tente novamente.');
+                }
+            }
+
+            $db->beginTransaction();
+            $retainedIds = [];
+            foreach ($turnos as $turno) {
+                if ($turno['id'] === null) {
+                    $stmt = $db->prepare(
+                        'INSERT INTO turnos_configurados (nome, hora_inicio, hora_fim) VALUES (?, ?, ?)'
+                    );
+                    $stmt->execute([$turno['nome'], $turno['hora_inicio'], $turno['hora_fim']]);
+                    $retainedIds[] = (int) $db->lastInsertId();
+                } else {
+                    $stmt = $db->prepare(
+                        'UPDATE turnos_configurados SET nome = ?, hora_inicio = ?, hora_fim = ? WHERE id = ?'
+                    );
+                    $stmt->execute([
+                        $turno['nome'],
+                        $turno['hora_inicio'],
+                        $turno['hora_fim'],
+                        $turno['id']
+                    ]);
+                    $retainedIds[] = $turno['id'];
+                }
+            }
+            $placeholders = implode(', ', array_fill(0, count($retainedIds), '?'));
+            $stmt = $db->prepare("DELETE FROM turnos_configurados WHERE id NOT IN ({$placeholders})");
+            $stmt->execute($retainedIds);
+            $db->commit();
+            $_SESSION['sucesso'] = 'Turnos e horários salvos. O Caixa identificará o turno vigente automaticamente.';
             header('Location: ' . $adminRedirectUrl);
             exit;
         }
@@ -650,6 +705,13 @@ require_once __DIR__ . '/../../includes/header.php';
                     <p>Gerencie contas, perfis de acesso e permissões da equipe.</p>
                     <span class="module-card-action">Acessar usuários</span>
                 </a>
+                <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['turnos'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-icon" aria-hidden="true"><i class="bi bi-clock-history"></i></span>
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Turnos</h2>
+                    <p>Defina a quantidade de turnos do restaurante e os horários diários de cada um.</p>
+                    <span class="module-card-action">Configurar turnos</span>
+                </a>
                 <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['mapa-mesas'], ENT_QUOTES, 'UTF-8') ?>">
                     <span class="module-card-icon" aria-hidden="true"><i class="bi bi-grid-3x3-gap"></i></span>
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
@@ -669,6 +731,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <h1><?= htmlspecialchars($adminPageTitles[$adminPage], ENT_QUOTES, 'UTF-8') ?></h1>
                 <p><?= htmlspecialchars([
                     'usuarios' => 'Gerencie as contas e os níveis de acesso do sistema.',
+                    'turnos' => 'Defina os nomes e horários dos turnos de funcionamento do restaurante.',
                     'taxa-servico' => 'Defina como a taxa de serviço é cobrada e distribuída.',
                     'funcionarios' => 'Gerencie funcionários, salários base e desempenho.',
                     'metas' => 'Acompanhe metas, pagamentos e comissões da equipe.',
@@ -684,6 +747,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 'rh' => ['Folha mensal', 'bi-cash-stack']
             ] : [
                 'usuarios' => ['Usuários', 'bi-people'],
+                'turnos' => ['Turnos', 'bi-clock-history'],
                 'mapa-mesas' => ['Mapeamento de mesas', 'bi-grid-3x3-gap']
             ] as $route => [$label, $icon]): ?>
                 <a class="admin-section-link<?= $adminPage === $route ? ' is-active' : '' ?>"
@@ -912,6 +976,108 @@ require_once __DIR__ . '/../../includes/header.php';
         </div>
     </div>
 
+    <?php endif; ?>
+
+    <?php if ($adminPage === 'turnos'): ?>
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h5 card-title"><i class="bi bi-clock-history" aria-hidden="true"></i> Horários dos turnos</h2>
+            <p class="text-muted">Cadastre quantos turnos diários forem necessários. O sistema associa automaticamente o turno vigente quando o operador abre o turno no Caixa. A abertura e o fechamento operacionais continuam manuais.</p>
+            <p class="form-text">É permitido atravessar a meia-noite, por exemplo, das 18:00 às 02:00. Os períodos não podem se sobrepor. Fora dos horários cadastrados, o operador poderá abrir uma exceção com justificativa.</p>
+            <?php if (!$hasShiftConfigTable): ?>
+                <p class="alert alert-warning" role="alert">Execute <code>migracao_turnos_operacionais_configuraveis.sql</code> antes de configurar os turnos.</p>
+            <?php else: ?>
+                <?php
+                try {
+                    $turnosConfigurados = carregarTurnosConfigurados($db);
+                } catch (Throwable $e) {
+                    error_log('Erro ao carregar turnos configurados: ' . $e->getMessage());
+                    $turnosConfigurados = [];
+                    echo '<p class="alert alert-danger" role="alert">Não foi possível carregar os turnos. Verifique o banco de dados.</p>';
+                }
+                if (!$turnosConfigurados) {
+                    $turnosConfigurados = [['id' => '', 'nome' => '', 'hora_inicio' => '', 'hora_fim' => '']];
+                }
+                ?>
+                <form method="POST" id="turnos-config-form">
+                    <input type="hidden" name="action" value="save_turnos_config">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div id="turnos-config-list" class="vstack gap-3">
+                        <?php foreach ($turnosConfigurados as $index => $turno): ?>
+                        <div class="row g-2 align-items-end turno-config-row">
+                            <input type="hidden" name="turnos[<?= (int) $index ?>][id]" value="<?= htmlspecialchars((string) $turno['id'], ENT_QUOTES, 'UTF-8') ?>">
+                            <div class="col-md-5">
+                                <label class="form-label" for="turno-nome-<?= (int) $index ?>">Nome do turno</label>
+                                <input class="form-control" id="turno-nome-<?= (int) $index ?>" name="turnos[<?= (int) $index ?>][nome]" maxlength="80" value="<?= htmlspecialchars((string) $turno['nome'], ENT_QUOTES, 'UTF-8') ?>" placeholder="Ex.: Almoço" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="turno-inicio-<?= (int) $index ?>">Início</label>
+                                <input type="time" class="form-control" id="turno-inicio-<?= (int) $index ?>" name="turnos[<?= (int) $index ?>][hora_inicio]" value="<?= htmlspecialchars((string) $turno['hora_inicio'], ENT_QUOTES, 'UTF-8') ?>" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="turno-fim-<?= (int) $index ?>">Fim</label>
+                                <input type="time" class="form-control" id="turno-fim-<?= (int) $index ?>" name="turnos[<?= (int) $index ?>][hora_fim]" value="<?= htmlspecialchars((string) $turno['hora_fim'], ENT_QUOTES, 'UTF-8') ?>" required>
+                            </div>
+                            <div class="col-md-1 d-grid">
+                                <button type="button" class="btn btn-outline-danger" data-remover-turno aria-label="Remover turno"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <template id="turno-config-template">
+                        <div class="row g-2 align-items-end turno-config-row">
+                            <input type="hidden" name="turnos[__INDEX__][id]" value="">
+                            <div class="col-md-5">
+                                <label class="form-label" for="turno-nome-__INDEX__">Nome do turno</label>
+                                <input class="form-control" id="turno-nome-__INDEX__" name="turnos[__INDEX__][nome]" maxlength="80" placeholder="Ex.: Jantar" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="turno-inicio-__INDEX__">Início</label>
+                                <input type="time" class="form-control" id="turno-inicio-__INDEX__" name="turnos[__INDEX__][hora_inicio]" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="turno-fim-__INDEX__">Fim</label>
+                                <input type="time" class="form-control" id="turno-fim-__INDEX__" name="turnos[__INDEX__][hora_fim]" required>
+                            </div>
+                            <div class="col-md-1 d-grid">
+                                <button type="button" class="btn btn-outline-danger" data-remover-turno aria-label="Remover turno"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                    </template>
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="button" class="btn btn-outline-primary" id="adicionar-turno-config"><i class="bi bi-plus-circle" aria-hidden="true"></i> Adicionar turno</button>
+                        <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar horários</button>
+                    </div>
+                </form>
+                <script>
+                    (function () {
+                        const list = document.getElementById('turnos-config-list');
+                        const template = document.getElementById('turno-config-template');
+                        let index = list ? list.querySelectorAll('.turno-config-row').length : 0;
+                        if (!list || !template) return;
+                        const atualizarRemocao = function () {
+                            const disableRemoval = list.querySelectorAll('.turno-config-row').length <= 1;
+                            list.querySelectorAll('[data-remover-turno]').forEach((button) => {
+                                button.disabled = disableRemoval;
+                            });
+                        };
+                        atualizarRemocao();
+                        document.getElementById('adicionar-turno-config').addEventListener('click', function () {
+                            list.insertAdjacentHTML('beforeend', template.innerHTML.replace(/__INDEX__/g, String(index++)));
+                            atualizarRemocao();
+                        });
+                        list.addEventListener('click', function (event) {
+                            const button = event.target.closest('[data-remover-turno]');
+                            if (button && list.querySelectorAll('.turno-config-row').length > 1) {
+                                button.closest('.turno-config-row').remove();
+                                atualizarRemocao();
+                            }
+                        });
+                    })();
+                </script>
+            <?php endif; ?>
+        </div>
+    </div>
     <?php endif; ?>
 
     <?php if ($adminPage === 'funcionarios'): ?>

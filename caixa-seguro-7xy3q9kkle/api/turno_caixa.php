@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/api-auth.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/taxa-servico.php';
+require_once __DIR__ . '/../includes/turnos-config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -19,9 +20,18 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $config = obterConfiguracaoTaxaServico($db);
         $turno = obterTurnoAberto($db);
+        $turnosConfigurados = carregarTurnosConfigurados($db);
+        $horaAtual = horaAtualTurnos($db);
+        $turnoPrevisto = encontrarTurnoConfigurado($turnosConfigurados, $horaAtual);
         $participantes = [];
         $participantesEquipe = [];
         if ($turno) {
+            $stmt = $db->prepare(
+                'SELECT turno_configuracao_id, turno_nome_snapshot, abertura_excepcional_justificativa
+                 FROM turnos_caixa WHERE id = ?'
+            );
+            $stmt->execute([(int) $turno['id']]);
+            $turno = array_merge($turno, $stmt->fetch(PDO::FETCH_ASSOC) ?: []);
             $stmt = $db->prepare(
                 'SELECT usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot
                  FROM turnos_caixa_participantes
@@ -45,6 +55,9 @@ try {
             'taxa_ativa' => $config['enabled'],
             'percentual_taxa_garcons' => $config['waiter_rate_percent'],
             'percentual_taxa_equipe' => $config['team_rate_percent'],
+            'hora_atual' => $horaAtual,
+            'turno_previsto' => $turnoPrevisto,
+            'fora_horario' => $turnoPrevisto === null,
             'turno' => $turno,
             'participantes' => $participantes,
             'participantes_equipe' => $participantesEquipe
@@ -76,6 +89,20 @@ try {
         if ($config['mode'] !== 'global' && $config['team_rate_percent'] <= 0) {
             throw new DomainException('O turno só é necessário para rateio GLOBAL dos garçons ou para a fatia da equipe.');
         }
+        $turnosConfigurados = carregarTurnosConfigurados($db);
+        $turnoPrevisto = encontrarTurnoConfigurado($turnosConfigurados, horaAtualTurnos($db));
+        $justificativaInput = $data['justificativa'] ?? '';
+        if (!is_string($justificativaInput)) {
+            throw new DomainException('A justificativa informada é inválida.');
+        }
+        $justificativa = trim($justificativaInput);
+        if ($turnoPrevisto === null && $justificativa === '') {
+            throw new DomainException('Fora dos horários configurados, informe a justificativa para abrir uma exceção.');
+        }
+        $tamanhoJustificativa = preg_match_all('/./us', $justificativa);
+        if ($tamanhoJustificativa === false || $tamanhoJustificativa > 500) {
+            throw new DomainException('A justificativa não pode exceder 500 caracteres.');
+        }
         if ($currentTurnoId !== false && $currentTurnoId !== null) {
             $stmt = $db->prepare("SELECT status FROM turnos_caixa WHERE id = ? FOR UPDATE");
             $stmt->execute([(int) $currentTurnoId]);
@@ -103,10 +130,17 @@ try {
         $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
         $stmt = $db->prepare(
             "INSERT INTO turnos_caixa
-                (status, aberto_por_usuario_id, aberto_por_nome_snapshot, data_abertura)
-             VALUES ('aberto', ?, ?, NOW())"
+                (status, aberto_por_usuario_id, aberto_por_nome_snapshot, data_abertura,
+                 turno_configuracao_id, turno_nome_snapshot, abertura_excepcional_justificativa)
+             VALUES ('aberto', ?, ?, NOW(), ?, ?, ?)"
         );
-        $stmt->execute([$usuario['id'], $usuario['nome']]);
+        $stmt->execute([
+            $usuario['id'],
+            $usuario['nome'],
+            $turnoPrevisto === null ? null : (int) $turnoPrevisto['id'],
+            $turnoPrevisto === null ? 'Exceção de horário' : (string) $turnoPrevisto['nome'],
+            $turnoPrevisto === null ? $justificativa : null
+        ]);
         $turnoId = (int) $db->lastInsertId();
 
         $stmt = $db->prepare(
@@ -142,7 +176,13 @@ try {
         $stmt = $db->prepare('UPDATE turno_caixa_atual SET turno_caixa_id = ? WHERE id = 1');
         $stmt->execute([$turnoId]);
         $db->commit();
-        responderTurnoCaixa(200, ['success' => true, 'message' => 'Turno aberto.', 'turno_id' => $turnoId]);
+        $turnoNome = $turnoPrevisto === null ? 'Exceção de horário' : (string) $turnoPrevisto['nome'];
+        responderTurnoCaixa(200, [
+            'success' => true,
+            'message' => 'Turno ' . $turnoNome . ' aberto.',
+            'turno_id' => $turnoId,
+            'turno_nome' => $turnoNome
+        ]);
     }
 
     if ($currentTurnoId === false || $currentTurnoId === null) {

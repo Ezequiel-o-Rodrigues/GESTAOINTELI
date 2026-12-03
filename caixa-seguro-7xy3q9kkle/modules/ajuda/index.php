@@ -49,6 +49,7 @@ $perfil = currentUserRole();
             <details>
                 <summary>Como funciona a distribuição da taxa de serviço?</summary>
                 <p>O cliente paga uma única taxa de serviço, formada pela soma dos percentuais dos garçons e da equipe. A fatia dos garçons segue a modalidade escolhida: Global divide igualmente no turno, Por Mesa destina ao titular atual, e Pessoal distribui proporcionalmente aos itens ativos. A fatia da equipe é dividida igualmente entre usuários elegíveis. Itens lançados por Caixa/Admin só entram na taxa quando a opção específica estiver habilitada. A titularidade transferida e os valores calculados ficam registrados no fechamento; mudanças futuras de configuração não alteram comandas fechadas.</p>
+                <p>O administrador configura os nomes e horários dos turnos em Administração &gt; Turnos. Ao abrir o turno no Caixa, o sistema associa automaticamente o horário atual. A abertura e o fechamento continuam manuais; fora dos horários configurados, é necessário justificar a exceção.</p>
                 <p>Comissões registradas antes da taxa de serviço unificada permanecem no histórico; novos repasses são controlados somente pelo motor da taxa. O valor exibido antes do fechamento é previsto; o sistema ainda não registra pagamentos parciais nem os meios de pagamento.</p>
             </details>
             <details>
