@@ -45,7 +45,7 @@ main {
     align-items: center;
     gap: 24px;
     margin: 0 auto;
-    padding: 12px 24px;
+    padding: 4px 24px;
 }
 
 .dashboard-brand {
@@ -339,7 +339,7 @@ main {
 
 @media (max-width: 520px) {
     .dashboard-header-inner {
-        padding: 10px 16px;
+        padding: 2px 16px;
     }
 
     .dashboard-nav-link {
