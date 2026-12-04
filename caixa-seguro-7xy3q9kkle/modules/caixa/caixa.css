@@ -541,17 +541,19 @@ body.cash-register .categoria-titulo {
 }
 
 body.cash-register .produtos-grid {
-    grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
     gap: 12px;
     margin-bottom: 0;
 }
 
 body.cash-register .produto-card,
 body.cash-register .produto-card[data-produto-categoria] {
-    display: flex;
-    flex-direction: column;
-    min-height: 112px;
-    padding: 10px;
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    min-height: 96px;
+    padding: 14px;
     border: 1px solid #e2e8f0;
     border-radius: 12px;
     background: #fff;
@@ -564,17 +566,26 @@ body.cash-register .produto-card[data-produto-categoria] {
 body.cash-register .produto-imagem {
     display: block;
     width: 100%;
-    aspect-ratio: 4 / 3;
-    margin-bottom: 10px;
-    border-radius: 8px;
+    height: 100%;
+    aspect-ratio: auto;
+    margin: 0;
+    border-radius: 9px;
     background: #f1f5f9;
     object-fit: cover;
 }
 
+body.cash-register .produto-visual {
+    position: relative;
+    overflow: hidden;
+    width: 76px;
+    height: 68px;
+    margin: 0;
+    border-radius: 9px;
+    background: #f1f5f9;
+}
+
 body.cash-register .produto-card::before {
-    height: 3px;
-    background: #f97316;
-    opacity: 1;
+    display: none;
 }
 
 body.cash-register .produto-card:hover {
@@ -591,39 +602,51 @@ body.cash-register .produto-card:focus-visible {
 }
 
 body.cash-register .produto-nome {
-    margin-bottom: 8px;
-    color: #334155;
+    overflow: hidden;
+    margin: 0 0 5px;
+    color: #0f172a;
     font-size: 0.9rem;
+    font-weight: 700;
     line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 body.cash-register .produto-card[data-produto-categoria] .produto-preco {
-    margin: auto 0 6px;
+    margin: 0;
     color: #c2410c;
-    font-size: 1rem;
-}
-
-body.cash-register .produto-estoque {
-    color: #64748b;
-    font-size: 0.75rem;
-}
-
-body.cash-register .produto-estoque.estoque-baixo {
-    color: #b91c1c;
-}
-
-.cash-product-add {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 8px;
-    color: #c2410c;
-    font-size: 0.8rem;
+    font-size: 0.86rem;
     font-weight: 700;
 }
 
-.cash-product-add .bi {
-    font-size: 0.95rem;
+body.cash-register .produto-estoque {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.82rem;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+body.cash-register .produto-estoque.estoque-baixo {
+    color: #dc2626;
+}
+
+body.cash-register .produto-card-info {
+    min-width: 0;
+}
+
+body.cash-register .produto-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
 }
 
 body.cash-register .btn .bi,
@@ -1558,16 +1581,20 @@ body.cash-register .categoria-filtro:focus {
 }
 
 body.cash-register .pos-grid {
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: 12px;
 }
 
 body.cash-register .produto-card,
 body.cash-register .produto-card[data-produto-categoria] {
     position: relative;
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
     min-height: 0;
     overflow: hidden;
-    padding: 0 0 12px;
+    padding: 14px;
     border-color: #e2e8f0;
     border-radius: 12px;
     background: #fff;
@@ -1582,9 +1609,11 @@ body.cash-register .produto-card::before {
 body.cash-register .produto-visual {
     position: relative;
     overflow: hidden;
-    width: 100%;
-    aspect-ratio: 4 / 3;
-    margin-bottom: 10px;
+    width: 76px;
+    height: 68px;
+    aspect-ratio: auto;
+    margin: 0;
+    border-radius: 9px;
     background: #f1f5f9;
 }
 
@@ -1592,9 +1621,9 @@ body.cash-register .produto-imagem {
     display: block;
     width: 100%;
     height: 100%;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: auto;
     margin: 0;
-    border-radius: 0;
+    border-radius: 9px;
     background: #f1f5f9;
     object-fit: cover;
 }
@@ -1626,58 +1655,57 @@ body.cash-register .produto-card--sem-imagem .produto-image-placeholder {
 }
 
 body.cash-register .produto-estoque {
-    position: absolute;
-    top: 9px;
-    right: 9px;
+    position: static;
+    display: inline-flex;
+    align-items: center;
     margin: 0;
-    padding: 4px 8px;
-    border: 1px solid #dcfce7;
-    border-radius: 999px;
-    background: rgba(240, 253, 244, 0.96);
-    color: #15803d;
-    font-size: 0.7rem;
-    font-weight: 700;
-    line-height: 1.25;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.82rem;
+    font-weight: 500;
+    line-height: 1.4;
 }
 
 body.cash-register .produto-estoque.estoque-baixo {
-    border-color: #fecaca;
-    background: rgba(254, 242, 242, 0.96);
     color: #dc2626;
 }
 
 body.cash-register .produto-nome,
 body.cash-register .produto-card[data-produto-categoria] .produto-nome {
-    margin: 0 12px 6px;
+    overflow: hidden;
+    margin: 0 0 5px;
     color: #0f172a;
     font-size: 0.9rem;
     font-weight: 600;
     line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 body.cash-register .produto-card[data-produto-categoria] .produto-preco {
-    margin: 0 12px 10px;
-    color: #0f172a;
-    font-size: 1rem;
+    margin: 0;
+    color: #c2410c;
+    font-size: 0.86rem;
     font-weight: 700;
 }
 
-body.cash-register .cash-product-add {
-    min-height: 38px;
-    justify-content: center;
-    margin: auto 12px 0;
-    border: 1px solid #fed7aa;
-    border-radius: 8px;
-    background: #fff7ed;
-    color: #c2410c;
-    font-size: 0.82rem;
-    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+body.cash-register .produto-card-info {
+    min-width: 0;
 }
 
-body.cash-register .produto-card:hover .cash-product-add {
-    border-color: #ea580c;
-    background: #ea580c;
-    color: #fff;
+body.cash-register .produto-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+body.cash-register .produto-estoque::before {
+    margin-right: 8px;
+    content: '·';
 }
 
 body.cash-register .produto-card:focus-visible {
@@ -1716,49 +1744,23 @@ body.cash-register.dark-theme .produto-card[data-produto-categoria] .produto-pre
     color: #f1f5f9;
 }
 
-body.cash-register.dark-theme .cash-product-add {
-    border-color: #7c2d12;
-    background: #431407;
-    color: #fdba74;
-}
-
-@media (min-width: 1200px) {
-    body.cash-register .pos-grid {
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-}
-
-@media (min-width: 1500px) {
-    body.cash-register .pos-grid {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-    }
-}
-
 @media (max-width: 600px) {
-    body.cash-register .pos-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    body.cash-register .pos-grid,
+    body.cash-register .produtos-grid {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
         gap: 10px;
     }
 
     body.cash-register .produto-card,
     body.cash-register .produto-card[data-produto-categoria] {
-        padding-bottom: 10px;
+        grid-template-columns: 60px minmax(0, 1fr);
+        gap: 10px;
+        padding: 10px;
     }
 
-    body.cash-register .produto-nome,
-    body.cash-register .produto-card[data-produto-categoria] .produto-nome {
-        margin-right: 10px;
-        margin-left: 10px;
-    }
-
-    body.cash-register .produto-card[data-produto-categoria] .produto-preco {
-        margin-right: 10px;
-        margin-left: 10px;
-    }
-
-    body.cash-register .cash-product-add {
-        margin-right: 10px;
-        margin-left: 10px;
+    body.cash-register .produto-visual {
+        width: 60px;
+        height: 58px;
     }
 }
 body.cash-register.dark-theme .search-input,
@@ -1821,9 +1823,12 @@ body.cash-register.dark-theme .empty-comanda {
     color: #94a3b8;
 }
 
-body.cash-register.dark-theme .produto-card[data-produto-categoria] .produto-preco,
-body.cash-register.dark-theme .cash-product-add {
+body.cash-register.dark-theme .produto-card[data-produto-categoria] .produto-preco {
     color: #fdba74;
+}
+
+body.cash-register.dark-theme .produto-estoque.estoque-baixo {
+    color: #fca5a5;
 }
 
 body.cash-register.dark-theme .comanda-numero,

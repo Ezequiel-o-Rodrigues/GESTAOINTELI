@@ -811,13 +811,16 @@ try {
                             <i class="bi bi-image"></i>
                             <span>Sem imagem</span>
                         </span>
-                        <div class="produto-estoque <?= $produto['estoque_atual'] <= $produto['estoque_minimo'] ? 'estoque-baixo' : '' ?>">
-                            Est: <?= $produto['estoque_atual'] ?>
+                    </div>
+                    <div class="produto-card-info">
+                        <div class="produto-nome"><?= htmlspecialchars($produto['nome']) ?></div>
+                        <div class="produto-card-meta">
+                            <div class="produto-preco">R$ <?= number_format($produto['preco'], 2, ',', '.') ?></div>
+                            <div class="produto-estoque <?= $produto['estoque_atual'] <= $produto['estoque_minimo'] ? 'estoque-baixo' : '' ?>">
+                                Est: <?= $produto['estoque_atual'] ?>
+                            </div>
                         </div>
                     </div>
-                    <div class="produto-nome"><?= htmlspecialchars($produto['nome']) ?></div>
-                    <div class="produto-preco">R$ <?= number_format($produto['preco'], 2, ',', '.') ?></div>
-                    <span class="cash-product-add"><i class="bi bi-cart-plus" aria-hidden="true"></i> Adicionar</span>
                 </div>
                 <?php endforeach; ?>
             </div>
