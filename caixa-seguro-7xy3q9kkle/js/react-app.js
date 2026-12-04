@@ -143,6 +143,7 @@
     function CashHeaderApp() {
         const [darkMode, setDarkMode] = React.useState(document.body.classList.contains('dark-theme'));
         const [cashOperationsOpen, setCashOperationsOpen] = React.useState(false);
+        const [navigationVisible, setNavigationVisible] = React.useState(true);
         const role = root.dataset.role;
         const moduleLinks = [
             { key: 'menu', title: 'Cardápio', icon: 'bi-journal-text', href: root.dataset.menuUrl, roles: ['admin'] },
@@ -173,6 +174,11 @@
             panel.open = !panel.open;
             setCashOperationsOpen(panel.open);
         }
+
+        React.useEffect(() => {
+            document.body.classList.toggle('cash-navigation-collapsed', !navigationVisible);
+            return () => document.body.classList.remove('cash-navigation-collapsed');
+        }, [navigationVisible]);
 
         React.useEffect(() => {
             const panel = document.getElementById('cash-operations');
@@ -207,7 +213,10 @@
             const onKeyDown = (event) => {
                 if (event.key === 'Escape' && panel.open) {
                     closePanel();
-                    document.getElementById('cash-operations-toggle')?.focus();
+                    const focusTarget = document.getElementById('cash-header-actions')?.hidden
+                        ? document.querySelector('.cash-navigation-toggle')
+                        : document.getElementById('cash-operations-toggle');
+                    focusTarget?.focus();
                 }
             };
 
@@ -230,48 +239,64 @@
                         h('span', { className: 'dashboard-brand-subtitle' }, 'Atendimento e comandas')
                     )
                 ),
-                h('div', { className: 'cash-header-actions' },
-                    h('button', {
-                        className: 'cash-theme-toggle',
-                        type: 'button',
-                        onClick: toggleTheme,
-                        'aria-pressed': darkMode,
-                        'aria-label': darkMode ? 'Ativar modo claro' : 'Ativar modo escuro',
-                        title: darkMode ? 'Ativar modo claro' : 'Ativar modo escuro'
-                    },
-                        h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
-                        h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
+                h('div', { className: `cash-header-navigation${navigationVisible ? '' : ' is-collapsed'}` },
+                    h('div', { id: 'cash-header-actions', className: 'cash-header-actions', hidden: !navigationVisible },
+                        h('button', {
+                            className: 'cash-theme-toggle',
+                            type: 'button',
+                            onClick: toggleTheme,
+                            'aria-pressed': darkMode,
+                            'aria-label': darkMode ? 'Ativar modo claro' : 'Ativar modo escuro',
+                            title: darkMode ? 'Ativar modo claro' : 'Ativar modo escuro'
+                        },
+                            h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
+                            h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
+                        ),
+                        h('button', {
+                            id: 'cash-operations-toggle',
+                            className: `cash-home-link cash-operations-toggle${cashOperationsOpen ? ' is-active' : ''}`,
+                            type: 'button',
+                            onClick: toggleCashOperations,
+                            'aria-expanded': cashOperationsOpen,
+                            'aria-controls': 'cash-operations',
+                            title: 'Caixa e turnos',
+                            'aria-label': 'Caixa e turnos'
+                        },
+                            h('i', { className: 'bi bi-safe2', 'aria-hidden': 'true' }),
+                            h('span', null, 'Caixa e turnos')
+                        ),
+                        h('a', { className: 'cash-home-link', href: root.dataset.homeUrl, title: 'Voltar ao início', 'aria-label': 'Voltar ao início' },
+                            h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
+                            h('span', null, 'Voltar ao início')
+                        ),
+                        ...moduleLinks.map((module) => h('a', {
+                            key: module.key,
+                            className: 'cash-home-link',
+                            href: module.href,
+                            title: module.title,
+                            'aria-label': module.title
+                        },
+                            h('i', { className: `bi ${module.icon}`, 'aria-hidden': 'true' }),
+                            h('span', null, module.title)
+                        )),
+                        h('a', { className: 'cash-home-link', href: root.dataset.helpUrl, title: 'Ajuda', 'aria-label': 'Ajuda' },
+                            h('i', { className: 'bi bi-question-circle', 'aria-hidden': 'true' }),
+                            h('span', null, 'Ajuda')
+                        )
                     ),
                     h('button', {
-                        id: 'cash-operations-toggle',
-                        className: `cash-home-link cash-operations-toggle${cashOperationsOpen ? ' is-active' : ''}`,
+                        className: 'cash-navigation-toggle',
                         type: 'button',
-                        onClick: toggleCashOperations,
-                        'aria-expanded': cashOperationsOpen,
-                        'aria-controls': 'cash-operations',
-                        title: 'Caixa e turnos',
-                        'aria-label': 'Caixa e turnos'
+                        onClick: () => setNavigationVisible(!navigationVisible),
+                        'aria-expanded': navigationVisible,
+                        'aria-controls': 'cash-header-actions',
+                        'aria-label': navigationVisible ? 'Ocultar navegação' : 'Mostrar navegação',
+                        title: navigationVisible ? 'Ocultar navegação' : 'Mostrar navegação'
                     },
-                        h('i', { className: 'bi bi-safe2', 'aria-hidden': 'true' }),
-                        h('span', null, 'Caixa e turnos')
-                    ),
-                    h('a', { className: 'cash-home-link', href: root.dataset.homeUrl, title: 'Voltar ao início', 'aria-label': 'Voltar ao início' },
-                        h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
-                        h('span', null, 'Voltar ao início')
-                    ),
-                    ...moduleLinks.map((module) => h('a', {
-                        key: module.key,
-                        className: 'cash-home-link',
-                        href: module.href,
-                        title: module.title,
-                        'aria-label': module.title
-                    },
-                        h('i', { className: `bi ${module.icon}`, 'aria-hidden': 'true' }),
-                        h('span', null, module.title)
-                    )),
-                    h('a', { className: 'cash-home-link', href: root.dataset.helpUrl, title: 'Ajuda', 'aria-label': 'Ajuda' },
-                        h('i', { className: 'bi bi-question-circle', 'aria-hidden': 'true' }),
-                        h('span', null, 'Ajuda')
+                        h('i', {
+                            className: `bi ${navigationVisible ? 'bi-chevron-up' : 'bi-chevron-down'}`,
+                            'aria-hidden': 'true'
+                        })
                     )
                 )
             )

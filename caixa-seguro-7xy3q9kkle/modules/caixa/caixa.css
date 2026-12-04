@@ -43,13 +43,47 @@ body.cash-register .mini-header-inner > .dashboard-brand:focus-visible {
     text-decoration: none;
 }
 
+.cash-header-navigation {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
 .cash-header-actions {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-    margin-left: auto;
+}
+
+.cash-header-actions[hidden] {
+    display: none;
+}
+
+.cash-navigation-toggle {
+    display: inline-flex;
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+    border: 1px solid rgba(203, 213, 225, 0.3);
+    border-radius: 9px;
+    background: transparent;
+    color: #e2e8f0;
+    cursor: pointer;
+    font: inherit;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.cash-navigation-toggle:hover,
+.cash-navigation-toggle:focus-visible {
+    border-color: rgba(251, 146, 60, 0.75);
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
 }
 
 body.cash-register .dashboard-brand-mark {
@@ -1219,10 +1253,19 @@ body.cash-register .btn-garcom:focus-visible {
         padding: 8px 10px;
     }
 
-    .cash-header-actions {
+    .cash-header-navigation {
         width: 100%;
+        justify-content: flex-end;
+    }
+
+    .cash-header-navigation.is-collapsed {
+        width: auto;
+    }
+
+    .cash-header-actions {
+        width: auto;
         max-width: 100%;
-        flex: 1 1 100%;
+        flex: 1 1 auto;
         gap: 6px;
         margin-left: 0;
         justify-content: flex-end;
@@ -1622,6 +1665,19 @@ body.cash-register .cash-operations-heading .bi {
         flex-basis: 100%;
         margin-left: 0;
         text-align: left;
+    }
+
+    body.cash-register.cash-navigation-collapsed .cash-prerequisite-overlay {
+        top: 68px;
+    }
+
+    body.cash-register.cash-navigation-collapsed .cash-operations {
+        top: 78px;
+        max-height: calc(100dvh - 86px);
+    }
+
+    body.cash-register.cash-navigation-collapsed .cash-operations-content {
+        max-height: calc(100dvh - 86px);
     }
 }
 
