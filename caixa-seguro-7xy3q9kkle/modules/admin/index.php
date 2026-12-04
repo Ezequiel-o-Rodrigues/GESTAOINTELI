@@ -61,7 +61,12 @@ $hasShiftRosterTable = adminColumnExists($db, 'funcionarios_turnos', 'funcionari
     && adminColumnExists($db, 'funcionarios_turnos', 'turno_configuracao_id');
 $turnosParaFuncionarios = [];
 if (adminColumnExists($db, 'turnos_configurados', 'id')) {
-    $turnosParaFuncionarios = $db->query('SELECT id, nome FROM turnos_configurados ORDER BY hora_inicio, id')->fetchAll(PDO::FETCH_ASSOC);
+    $turnosParaFuncionarios = $db->query(
+        "SELECT id, nome, TIME_FORMAT(hora_inicio, '%H:%i') AS hora_inicio,
+                TIME_FORMAT(hora_fim, '%H:%i') AS hora_fim
+         FROM turnos_configurados
+         ORDER BY hora_inicio, id"
+    )->fetchAll(PDO::FETCH_ASSOC);
 }
 $funcionariosPorTurno = [];
 if ($hasShiftRosterTable) {
@@ -1382,6 +1387,98 @@ require_once __DIR__ . '/../../includes/header.php';
     </div>
 
 <!-- Modal Funcionário -->
+<style>
+    .shift-assignment {
+        min-width: 0;
+        margin: 0 0 1rem;
+        padding: 0;
+        border: 0;
+    }
+
+    .shift-assignment legend {
+        float: none;
+        width: auto;
+        margin-bottom: .35rem;
+        font-size: 1rem;
+        font-weight: 600;
+    }
+
+    .shift-assignment-help {
+        margin-bottom: .75rem;
+        color: #64748b;
+        font-size: .875rem;
+    }
+
+    .shift-assignment-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: .65rem;
+    }
+
+    .shift-assignment-option {
+        display: flex;
+        min-height: 64px;
+        align-items: center;
+        gap: .7rem;
+        margin: 0;
+        padding: .7rem .8rem;
+        border: 1px solid #d7dee8;
+        border-radius: .75rem;
+        background: #fff;
+        cursor: pointer;
+        transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+    }
+
+    .shift-assignment-option:hover {
+        border-color: #f97316;
+        background: #fffaf5;
+    }
+
+    .shift-assignment-option.is-selected {
+        border-color: #ea580c;
+        background: #fff7ed;
+        box-shadow: 0 0 0 1px #ea580c;
+    }
+
+    .shift-assignment-option:focus-within {
+        outline: 3px solid #fdba7480;
+        outline-offset: 2px;
+    }
+
+    .shift-assignment-checkbox {
+        width: 1.1rem;
+        height: 1.1rem;
+        flex: 0 0 1.1rem;
+        margin: 0;
+        accent-color: #ea580c;
+    }
+
+    .shift-assignment-copy {
+        display: grid;
+        gap: .15rem;
+        line-height: 1.25;
+    }
+
+    .shift-assignment-copy strong {
+        color: #1e293b;
+        font-size: .925rem;
+    }
+
+    .shift-assignment-copy small {
+        color: #64748b;
+        font-size: .8rem;
+    }
+
+    .shift-assignment-empty {
+        margin: 0;
+        padding: .8rem 1rem;
+        border: 1px dashed #cbd5e1;
+        border-radius: .75rem;
+        background: #f8fafc;
+        color: #64748b;
+        font-size: .875rem;
+    }
+</style>
 <div class="modal fade" id="garcomModal" tabindex="-1" aria-labelledby="garcomModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">
         <div class="modal-content">
@@ -1428,15 +1525,25 @@ require_once __DIR__ . '/../../includes/header.php';
                         </select>
                     </div>
                     <?php if ($hasShiftRosterTable): ?>
-                    <div class="mb-3">
-                        <label for="funcionario_turnos" class="form-label">Turnos de trabalho</label>
-                        <select class="form-select" id="funcionario_turnos" name="turno_ids[]" multiple size="<?= max(2, min(5, count($turnosParaFuncionarios))) ?>">
+                    <fieldset class="shift-assignment">
+                        <legend>Turnos de trabalho</legend>
+                        <p class="shift-assignment-help">Marque os horários em que este funcionário trabalha. O rateio considera apenas os turnos selecionados.</p>
+                        <?php if ($turnosParaFuncionarios): ?>
+                        <div class="shift-assignment-grid" id="funcionario_turnos">
                             <?php foreach ($turnosParaFuncionarios as $turnoOpcao): ?>
-                            <option value="<?= (int) $turnoOpcao['id'] ?>" selected><?= htmlspecialchars($turnoOpcao['nome'], ENT_QUOTES, 'UTF-8') ?></option>
+                            <label class="shift-assignment-option is-selected">
+                                <input class="shift-assignment-checkbox" type="checkbox" name="turno_ids[]" value="<?= (int) $turnoOpcao['id'] ?>" checked>
+                                <span class="shift-assignment-copy">
+                                    <strong><?= htmlspecialchars($turnoOpcao['nome'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <small><?= htmlspecialchars($turnoOpcao['hora_inicio'], ENT_QUOTES, 'UTF-8') ?>–<?= htmlspecialchars($turnoOpcao['hora_fim'], ENT_QUOTES, 'UTF-8') ?></small>
+                                </span>
+                            </label>
                             <?php endforeach; ?>
-                        </select>
-                        <div class="form-text">Selecione todos os turnos em que o funcionário trabalha. A comissão/gorjeta só será rateada nos turnos selecionados.</div>
-                    </div>
+                        </div>
+                        <?php else: ?>
+                        <p class="shift-assignment-empty">Nenhum turno cadastrado. Configure os horários na área Turnos.</p>
+                        <?php endif; ?>
+                    </fieldset>
                     <?php endif; ?>
                     
                     <div class="form-check">
@@ -1595,7 +1702,10 @@ function novoGarcom() {
     document.getElementById('funcionario_categoria').value = '';
     document.getElementById('garcom_codigo').required = false;
     const turnos = document.getElementById('funcionario_turnos');
-    if (turnos) Array.from(turnos.options).forEach((option) => { option.selected = true; });
+    if (turnos) {
+        turnos.querySelectorAll('input[name="turno_ids[]"]').forEach((input) => { input.checked = true; });
+        atualizarCartoesTurnos();
+    }
 }
 
 function editarGarcom(id, nome, email, codigo, categoria, ativo, salario, turnosJson) {
@@ -1611,10 +1721,23 @@ function editarGarcom(id, nome, email, codigo, categoria, ativo, salario, turnos
     const turnos = document.getElementById('funcionario_turnos');
     if (turnos) {
         const turnoIds = JSON.parse(turnosJson || '[]').map(Number);
-        Array.from(turnos.options).forEach((option) => {
-            option.selected = turnoIds.includes(Number(option.value));
+        turnos.querySelectorAll('input[name="turno_ids[]"]').forEach((input) => {
+            input.checked = turnoIds.includes(Number(input.value));
         });
+        atualizarCartoesTurnos();
     }
+}
+
+function atualizarCartoesTurnos() {
+    document.querySelectorAll('.shift-assignment-option').forEach((option) => {
+        const checkbox = option.querySelector('input[name="turno_ids[]"]');
+        option.classList.toggle('is-selected', Boolean(checkbox && checkbox.checked));
+    });
+}
+
+const turnosFuncionario = document.getElementById('funcionario_turnos');
+if (turnosFuncionario) {
+    turnosFuncionario.addEventListener('change', atualizarCartoesTurnos);
 }
 
 document.getElementById('funcionario_categoria').addEventListener('change', function () {
