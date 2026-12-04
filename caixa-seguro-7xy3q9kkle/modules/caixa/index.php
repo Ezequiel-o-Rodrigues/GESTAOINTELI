@@ -587,7 +587,18 @@ try {
         }
     </script>
     <!-- CABEÇALHO -->
-    <div id="react-app" data-screen="cash-header" data-home-url="<?= htmlspecialchars(PathConfig::url('index.php'), ENT_QUOTES, 'UTF-8') ?>" data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"></div>
+    <div
+        id="react-app"
+        data-screen="cash-header"
+        data-role="<?= htmlspecialchars(currentUserRole(), ENT_QUOTES, 'UTF-8') ?>"
+        data-home-url="<?= htmlspecialchars(PathConfig::url('index.php'), ENT_QUOTES, 'UTF-8') ?>"
+        data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-menu-url="<?= htmlspecialchars(PathConfig::modules('cardapio/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-stock-url="<?= htmlspecialchars(PathConfig::modules('estoque/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-reports-url="<?= htmlspecialchars(PathConfig::modules('relatorios/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-admin-url="<?= htmlspecialchars(PathConfig::modules('admin/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-rh-url="<?= htmlspecialchars(PathConfig::modules('rh/'), ENT_QUOTES, 'UTF-8') ?>"
+    ></div>
 
     <!-- COMANDA HORIZONTAL - NOVA POSIÇÃO -->
     <div class="comanda-horizontal">

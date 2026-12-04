@@ -142,6 +142,14 @@
 
     function CashHeaderApp() {
         const [darkMode, setDarkMode] = React.useState(document.body.classList.contains('dark-theme'));
+        const role = root.dataset.role;
+        const moduleLinks = [
+            { key: 'menu', title: 'Cardápio', icon: 'bi-journal-text', href: root.dataset.menuUrl, roles: ['admin'] },
+            { key: 'estoque', title: 'Estoque', icon: 'bi-box-seam', href: root.dataset.stockUrl, roles: ['admin'] },
+            { key: 'relatorios', title: 'Relatórios', icon: 'bi-bar-chart-line', href: root.dataset.reportsUrl, roles: ['admin', 'caixa'] },
+            { key: 'admin', title: 'Administração', icon: 'bi-gear', href: root.dataset.adminUrl, roles: ['admin'] },
+            { key: 'rh', title: 'RH', icon: 'bi-person-vcard', href: root.dataset.rhUrl, roles: ['admin'] },
+        ].filter((module) => module.roles.includes(role));
 
         function toggleTheme() {
             const nextDarkMode = !darkMode;
@@ -175,11 +183,21 @@
                         h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
                         h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
                     ),
-                    h('a', { className: 'cash-home-link', href: root.dataset.homeUrl },
+                    h('a', { className: 'cash-home-link', href: root.dataset.homeUrl, title: 'Voltar ao início', 'aria-label': 'Voltar ao início' },
                         h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),
                         h('span', null, 'Voltar ao início')
                     ),
-                    h('a', { className: 'cash-home-link', href: root.dataset.helpUrl },
+                    ...moduleLinks.map((module) => h('a', {
+                        key: module.key,
+                        className: 'cash-home-link',
+                        href: module.href,
+                        title: module.title,
+                        'aria-label': module.title
+                    },
+                        h('i', { className: `bi ${module.icon}`, 'aria-hidden': 'true' }),
+                        h('span', null, module.title)
+                    )),
+                    h('a', { className: 'cash-home-link', href: root.dataset.helpUrl, title: 'Ajuda', 'aria-label': 'Ajuda' },
                         h('i', { className: 'bi bi-question-circle', 'aria-hidden': 'true' }),
                         h('span', null, 'Ajuda')
                     )
