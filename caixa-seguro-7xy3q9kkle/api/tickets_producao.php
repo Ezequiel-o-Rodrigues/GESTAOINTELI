@@ -42,6 +42,17 @@ try {
                  FROM itens_comanda ic
                  JOIN produtos p ON p.id = ic.produto_id
                  WHERE ic.comanda_id = ?
+                   AND NOT EXISTS (
+                       SELECT 1
+                       FROM impressao_job_itens ji
+                       JOIN impressao_jobs j ON j.id = ji.job_id
+                       WHERE ji.item_id = ic.id
+                         AND j.status IN ('pending', 'printing')
+                         AND (
+                             (ic.cancelado_em IS NULL AND ji.tipo = 'preparo')
+                             OR (ic.cancelado_em IS NOT NULL AND ji.tipo = 'cancelamento')
+                         )
+                   )
                    AND (
                        (ic.cancelado_em IS NULL AND ic.producao_impresso_em IS NULL)
                        OR (ic.cancelado_em IS NOT NULL AND ic.producao_impresso_em IS NOT NULL
@@ -63,6 +74,22 @@ try {
                 'tipo' => $cancelamento ? 'cancelamento' : 'preparo'
             ];
         }
+        $stmt = $db->query('SELECT setor, nome FROM impressoras_producao WHERE ativo = 1');
+        $impressoras = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $printer) {
+            $impressoras[(string) $printer['setor']] = (string) $printer['nome'];
+        }
+        $stmt = $db->prepare(
+            "SELECT CASE
+                WHEN valor <> '' AND STR_TO_DATE(valor, '%Y-%m-%d %H:%i:%s') >= DATE_SUB(NOW(), INTERVAL 20 SECOND)
+                THEN 1 ELSE 0
+             END
+             FROM configuracoes_sistema
+             WHERE chave = ?
+             LIMIT 1"
+        );
+        $stmt->execute(['printer_agent_last_seen_at']);
+        $ponteOnline = (int) $stmt->fetchColumn() === 1;
 
         responderTicketsProducao(200, [
             'success' => true,
@@ -71,7 +98,9 @@ try {
                 'cliente_nome' => $comanda['cliente_nome'],
                 'mesa_numero' => $comanda['mesa_numero']
             ],
-            'setores' => $setores
+            'setores' => $setores,
+            'impressoras' => $impressoras,
+            'ponte_online' => $ponteOnline
         ]);
     }
 
@@ -91,6 +120,7 @@ try {
     $itemIds = $data['item_ids'] ?? null;
     $setor = $data['setor'] ?? null;
     $tipo = $data['tipo'] ?? null;
+    $action = $data['action'] ?? 'confirm_print';
     if (!$comandaId || $comandaId < 1 || !is_array($itemIds) || !$itemIds
         || count($itemIds) > 100 || !in_array($setor, ['cozinha', 'bar'], true)
         || !in_array($tipo, ['preparo', 'cancelamento'], true)) {
@@ -115,6 +145,91 @@ try {
     }
 
     $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+    if ($action === 'enqueue') {
+        $stmt = $db->prepare(
+            "SELECT CASE
+                WHEN valor <> '' AND STR_TO_DATE(valor, '%Y-%m-%d %H:%i:%s') >= DATE_SUB(NOW(), INTERVAL 20 SECOND)
+                THEN 1 ELSE 0
+             END
+             FROM configuracoes_sistema
+             WHERE chave = ?
+             LIMIT 1"
+        );
+        $stmt->execute(['printer_agent_last_seen_at']);
+        if ((int) $stmt->fetchColumn() !== 1) {
+            $db->rollBack();
+            responderTicketsProducao(409, [
+                'success' => false,
+                'message' => 'A ponte local está offline. Atualize os tickets e use a impressão pelo navegador.'
+            ]);
+        }
+
+        $stmt = $db->prepare(
+            'SELECT id FROM impressoras_producao WHERE setor = ? AND ativo = 1 LIMIT 1'
+        );
+        $stmt->execute([$setor]);
+        if (!$stmt->fetchColumn()) {
+            $db->rollBack();
+            responderTicketsProducao(409, [
+                'success' => false,
+                'message' => 'Não há uma impressora ativa configurada para este destino.'
+            ]);
+        }
+
+        $tipoCondition = $tipo === 'preparo'
+            ? 'ic.cancelado_em IS NULL AND ic.producao_impresso_em IS NULL'
+            : 'ic.cancelado_em IS NOT NULL AND ic.producao_impresso_em IS NOT NULL
+               AND ic.producao_cancelamento_impresso_em IS NULL';
+        $stmt = $db->prepare(
+            "SELECT ic.id
+             FROM itens_comanda ic
+             WHERE ic.comanda_id = ? AND ic.setor_producao_snapshot = ?
+               AND {$tipoCondition}
+               AND ic.id IN ({$placeholders})
+               AND NOT EXISTS (
+                   SELECT 1
+                   FROM impressao_job_itens ji
+                   JOIN impressao_jobs j ON j.id = ji.job_id
+                   WHERE ji.item_id = ic.id AND ji.tipo = ?
+                     AND j.status IN ('pending', 'printing')
+               )
+             FOR UPDATE"
+        );
+        $stmt->execute(array_merge([(int) $comandaId, $setor], array_values($ids), [$tipo]));
+        $validIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        if (count($validIds) !== count($ids)) {
+            $db->rollBack();
+            responderTicketsProducao(409, [
+                'success' => false,
+                'message' => 'Os itens do ticket foram alterados ou já estão na fila. Prepare novamente.'
+            ]);
+        }
+
+        $stmt = $db->prepare(
+            "INSERT INTO impressao_jobs (comanda_id, setor, tipo, status)
+             VALUES (?, ?, ?, 'pending')"
+        );
+        $stmt->execute([(int) $comandaId, $setor, $tipo]);
+        $jobId = (int) $db->lastInsertId();
+        $stmt = $db->prepare(
+            'INSERT INTO impressao_job_itens (job_id, item_id, tipo) VALUES (?, ?, ?)'
+        );
+        foreach ($validIds as $itemId) {
+            $stmt->execute([$jobId, $itemId, $tipo]);
+        }
+        $db->commit();
+        responderTicketsProducao(202, [
+            'success' => true,
+            'job_id' => $jobId,
+            'message' => 'Ticket enviado para a fila de impressão.'
+        ]);
+    }
+
+    if ($action !== 'confirm_print') {
+        $db->rollBack();
+        responderTicketsProducao(400, ['success' => false, 'message' => 'Ação de impressão inválida.']);
+    }
+
     if ($tipo === 'preparo') {
         $query = "UPDATE itens_comanda SET producao_impresso_em = NOW()
                   WHERE comanda_id = ? AND setor_producao_snapshot = ?

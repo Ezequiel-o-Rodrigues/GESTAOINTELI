@@ -344,9 +344,45 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'waiter-button waiter-button--secondary';
-            button.textContent = `Imprimir ${setor} (${itens.length} ${itens.length === 1 ? 'item' : 'itens'})`;
-            button.addEventListener('click', () => imprimirTicketProducao(setor, itens, data.comanda));
+            const destinoConfigurado = data.impressoras && data.impressoras[setor];
+            const impressora = data.ponte_online ? destinoConfigurado : null;
+            button.textContent = impressora
+                ? `Enviar para ${impressora} (${itens.length} ${itens.length === 1 ? 'item' : 'itens'})`
+                : `Imprimir ${setor}${destinoConfigurado ? ' (ponte offline)' : ''} (${itens.length} ${itens.length === 1 ? 'item' : 'itens'})`;
+            let manualButton = null;
+            button.addEventListener('click', () => {
+                if (!impressora) {
+                    imprimirTicketProducao(setor, itens, data.comanda);
+                    return;
+                }
+                button.disabled = true;
+                if (manualButton) manualButton.disabled = true;
+                window.producaoImpressao.enfileirarSetor(
+                    config.productionTicketsUrl,
+                    config.csrfToken,
+                    data.comanda,
+                    setor,
+                    itens
+                ).then(() => {
+                    showMessage(`Ticket enviado para a fila de ${impressora}.`, false);
+                    prepararTicketsProducao().catch((error) => showMessage(error.message, true));
+                }).catch((error) => {
+                    showMessage(error.message, true);
+                    prepararTicketsProducao().catch((refreshError) => showMessage(refreshError.message, true));
+                }).finally(() => {
+                    button.disabled = false;
+                    if (manualButton) manualButton.disabled = false;
+                });
+            });
             productionTickets.appendChild(button);
+            if (impressora) {
+                manualButton = document.createElement('button');
+                manualButton.type = 'button';
+                manualButton.className = 'waiter-button waiter-button--secondary';
+                manualButton.textContent = 'Imprimir pelo navegador';
+                manualButton.addEventListener('click', () => imprimirTicketProducao(setor, itens, data.comanda));
+                productionTickets.appendChild(manualButton);
+            }
         });
         productionTickets.hidden = false;
     }

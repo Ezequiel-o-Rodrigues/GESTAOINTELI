@@ -71,6 +71,15 @@
     color: #c2410c;
 }
 
+.printer-destination-card {
+    height: 100%;
+}
+
+.printer-token {
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .rh-module-page {
     padding-top: 1.75rem !important;
     padding-bottom: 3rem !important;

@@ -1,4 +1,30 @@
 window.producaoImpressao = {
+    async enfileirarSetor(apiUrl, csrfToken, comanda, setor, itens) {
+        const jobIds = [];
+        for (const tipo of ['preparo', 'cancelamento']) {
+            const itemIds = itens.filter((item) => item.tipo === tipo).map((item) => item.id);
+            if (!itemIds.length) continue;
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'enqueue',
+                    comanda_id: comanda.id,
+                    setor,
+                    tipo,
+                    item_ids: itemIds,
+                    csrf_token: csrfToken
+                })
+            });
+            const result = await response.json();
+            if (!response.ok || result.success === false) {
+                throw new Error(result.message || 'Não foi possível enviar o ticket para a fila de impressão.');
+            }
+            jobIds.push(result.job_id);
+        }
+        return jobIds;
+    },
+
     imprimirSetor(apiUrl, csrfToken, comanda, setor, itens, aoConcluir) {
         const popup = window.open('', '_blank', 'width=480,height=640');
         if (!popup) {

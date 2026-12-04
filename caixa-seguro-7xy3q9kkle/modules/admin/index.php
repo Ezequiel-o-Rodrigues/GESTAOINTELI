@@ -18,7 +18,8 @@ $adminRoutes = [
     'funcionarios' => PathConfig::modules('admin/funcionarios.php'),
     'metas' => PathConfig::modules('admin/metas.php'),
     'rh' => PathConfig::modules('rh/'),
-    'mapa-mesas' => PathConfig::modules('admin/mapa-mesas.php')
+    'mapa-mesas' => PathConfig::modules('admin/mapa-mesas.php'),
+    'impressoras' => PathConfig::modules('admin/impressoras.php')
 ];
 $adminPage = isset($adminRoutes[$adminPage]) ? $adminPage : 'inicio';
 $adminRedirectUrl = $isRhUser
@@ -835,6 +836,13 @@ require_once __DIR__ . '/../../includes/header.php';
                     <p>Organize ambientes, mesas e o layout visual do salão.</p>
                     <span class="module-card-action">Acessar mapeamento</span>
                 </a>
+                <a class="module-card module-card--orange" href="<?= htmlspecialchars($adminRoutes['impressoras'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-icon" aria-hidden="true"><i class="bi bi-printer"></i></span>
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Impressoras</h2>
+                    <p>Configure os destinos de cozinha e bar e a ponte de impressão local.</p>
+                    <span class="module-card-action">Configurar impressoras</span>
+                </a>
             </div>
         </section>
     <?php else: ?>
@@ -866,7 +874,8 @@ require_once __DIR__ . '/../../includes/header.php';
                 'usuarios' => ['Usuários', 'bi-people'],
                 'turnos' => ['Turnos', 'bi-clock-history'],
                 'pagamentos' => ['Pagamentos', 'bi-credit-card'],
-                'mapa-mesas' => ['Mapeamento de mesas', 'bi-grid-3x3-gap']
+                'mapa-mesas' => ['Mapeamento de mesas', 'bi-grid-3x3-gap'],
+                'impressoras' => ['Impressoras', 'bi-printer']
             ] as $route => [$label, $icon]): ?>
                 <a class="admin-section-link<?= $adminPage === $route ? ' is-active' : '' ?>"
                    href="<?= htmlspecialchars($isRhArea ? ($route === 'rh' ? PathConfig::modules('rh/pagamentos.php') : ($route === 'metas' ? PathConfig::modules('rh/metas.php?aba=metas') : PathConfig::modules('rh/' . ($route === 'funcionarios' ? 'funcionarios.php' : 'taxa-servico.php')))) : $adminRoutes[$route], ENT_QUOTES, 'UTF-8') ?>"

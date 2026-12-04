@@ -1132,8 +1132,13 @@ if (window.CaixaSystemAlreadyLoaded) {
                 const printButton = document.createElement('button');
                 printButton.type = 'button';
                 printButton.className = 'btn btn-outline-secondary';
-                printButton.textContent = `Imprimir ${setor} (${itens.length})`;
-                printButton.addEventListener('click', () => {
+                const destinoConfigurado = data.impressoras && data.impressoras[setor];
+                const impressora = data.ponte_online ? destinoConfigurado : null;
+                printButton.textContent = impressora
+                    ? `Enviar para ${impressora} (${itens.length})`
+                    : `Imprimir ${setor}${destinoConfigurado ? ' (ponte offline)' : ''} (${itens.length})`;
+                let manualButton = null;
+                const imprimirManualmente = () => {
                     try {
                         window.producaoImpressao.imprimirSetor(
                             this.apiUrl('tickets_producao.php'),
@@ -1153,8 +1158,40 @@ if (window.CaixaSystemAlreadyLoaded) {
                     } catch (error) {
                         this.mostrarToast(error.message, 'error');
                     }
+                };
+                printButton.addEventListener('click', () => {
+                    if (impressora) {
+                        printButton.disabled = true;
+                        if (manualButton) manualButton.disabled = true;
+                        window.producaoImpressao.enfileirarSetor(
+                            this.apiUrl('tickets_producao.php'),
+                            window.appConfig.cashierCsrfToken,
+                            data.comanda,
+                            setor,
+                            itens
+                        ).then(() => {
+                            this.mostrarToast(`Ticket enviado para a fila de ${impressora}.`, 'success');
+                            this.prepararTicketsProducao();
+                        }).catch((error) => {
+                            this.mostrarToast(error.message, 'error');
+                            this.prepararTicketsProducao();
+                        }).finally(() => {
+                            printButton.disabled = false;
+                            if (manualButton) manualButton.disabled = false;
+                        });
+                        return;
+                    }
+                    imprimirManualmente();
                 });
                 panel.appendChild(printButton);
+                if (impressora) {
+                    manualButton = document.createElement('button');
+                    manualButton.type = 'button';
+                    manualButton.className = 'btn btn-outline-secondary';
+                    manualButton.textContent = 'Imprimir pelo navegador';
+                    manualButton.addEventListener('click', imprimirManualmente);
+                    panel.appendChild(manualButton);
+                }
             });
             panel.hidden = false;
         } catch (error) {

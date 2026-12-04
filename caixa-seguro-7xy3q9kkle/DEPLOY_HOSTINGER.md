@@ -262,3 +262,13 @@ Para usar imagens por URL em produtos ou subcategorias, execute novamente a vers
 ## Custo opcional de produto nos relatórios
 
 Para cadastrar custo unitário opcional e habilitar a estimativa de margem bruta, faça backup e execute `migracao_custo_produto.sql` no banco do sistema de caixa. Produtos existentes permanecem com custo vazio; o preenchimento não é obrigatório. A matriz calcula margem e classificação somente para produtos com custo informado e aplica o custo atual do cadastro também a períodos históricos. O cálculo não representa lucro líquido e não inclui impostos, taxas, mão de obra ou ficha técnica.
+
+## Impressoras de produção
+
+Para habilitar destinos de impressão de cozinha e bar, faça backup e execute
+`migracao_impressoras_rede.sql` no banco da aplicação. Depois, configure os IPs
+em **Administração > Impressoras** e instale a ponte local seguindo
+[INSTALACAO_PONTE_IMPRESSAO.md](./INSTALACAO_PONTE_IMPRESSAO.md). A impressão
+direta exige uma impressora de rede compatível com TCP RAW/ESC-POS; enquanto a
+ponte estiver offline, Caixa e Garçom continuam oferecendo a impressão manual
+do navegador.
