@@ -379,18 +379,161 @@
         if (!selectedOrder || !tablePaymentDialog) return;
         const errorElement = document.getElementById('tablePaymentError');
         errorElement.hidden = true;
+        errorElement.textContent = '';
         try {
             const data = await request(`${config.itemsUrl}?comanda_id=${encodeURIComponent(selectedOrder.id)}`);
             renderOrderData(data);
             if (data.total_a_pagar <= 0) {
                 throw new Error('Adicione ao menos um item antes de finalizar a comanda.');
             }
-            document.getElementById('tablePaymentAmount').value = Number(data.total_a_pagar).toFixed(2);
+            resetTablePaymentLines();
             tablePaymentDialog.showModal();
         } catch (error) {
             errorElement.textContent = error.message;
             errorElement.hidden = false;
             tablePaymentDialog.showModal();
+        }
+    }
+
+    function resetTablePaymentLines() {
+        const container = document.getElementById('tablePaymentLines');
+        if (!container || !currentOrderQuote) return;
+        container.replaceChildren();
+        addTablePaymentLine(currentOrderQuote.total);
+        updateTablePaymentAllocation();
+    }
+
+    function addTablePaymentLine(initialAmount) {
+        const container = document.getElementById('tablePaymentLines');
+        if (!container) return;
+        if (container.children.length >= 5) {
+            showMessage('É possível usar até cinco formas de pagamento.', true);
+            return;
+        }
+
+        const row = document.createElement('article');
+        row.className = 'waiter-payment-line';
+        const rowNumber = container.children.length + 1;
+        const heading = document.createElement('div');
+        heading.className = 'waiter-payment-line-heading';
+
+        const methodLabel = document.createElement('label');
+        methodLabel.className = 'waiter-payment-method';
+        const methodCaption = document.createElement('span');
+        methodCaption.textContent = `Forma ${rowNumber}`;
+        methodCaption.dataset.paymentCaption = 'true';
+        const method = document.createElement('select');
+        method.required = true;
+        method.dataset.paymentMethod = 'true';
+        [
+            ['dinheiro', 'Dinheiro'],
+            ['pix', 'PIX'],
+            ['credito', 'Cartão de crédito'],
+            ['debito', 'Cartão de débito'],
+            ['outros', 'Outros']
+        ].forEach(([value, label]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            method.appendChild(option);
+        });
+        methodLabel.append(methodCaption, method);
+
+        const remove = document.createElement('button');
+        remove.className = 'waiter-payment-remove';
+        remove.type = 'button';
+        remove.setAttribute('aria-label', `Remover forma de pagamento ${rowNumber}`);
+        remove.dataset.paymentRemove = 'true';
+        remove.innerHTML = '<i class="bi bi-trash3" aria-hidden="true"></i>';
+        remove.addEventListener('click', () => {
+            row.remove();
+            updateTablePaymentAllocation();
+        });
+        heading.append(methodLabel, remove);
+
+        const amountLabel = document.createElement('label');
+        amountLabel.className = 'waiter-payment-amount';
+        const amountCaption = document.createElement('span');
+        amountCaption.textContent = 'Valor nesta forma';
+        const amountFields = document.createElement('div');
+        amountFields.className = 'waiter-payment-amount-fields';
+        const amount = document.createElement('input');
+        amount.type = 'number';
+        amount.min = '0.01';
+        amount.max = '99999999.99';
+        amount.step = '0.01';
+        amount.required = true;
+        amount.value = Number(initialAmount || 0).toFixed(2);
+        amount.dataset.paymentAmount = 'true';
+        amount.addEventListener('input', updateTablePaymentAllocation);
+
+        const fillRemaining = document.createElement('button');
+        fillRemaining.className = 'waiter-payment-fill';
+        fillRemaining.type = 'button';
+        fillRemaining.textContent = 'Usar restante';
+        fillRemaining.addEventListener('click', () => {
+            const otherAmounts = Array.from(container.querySelectorAll('[data-payment-amount]'))
+                .filter((input) => input !== amount)
+                .reduce((sum, input) => sum + Math.round((Number(input.value) || 0) * 100), 0);
+            const remaining = Math.max(0, Math.round(currentOrderQuote.total * 100) - otherAmounts);
+            amount.value = (remaining / 100).toFixed(2);
+            updateTablePaymentAllocation();
+            amount.focus();
+        });
+
+        amountFields.append(amount, fillRemaining);
+        amountLabel.append(amountCaption, amountFields);
+        row.append(heading, amountLabel);
+        container.appendChild(row);
+        updateTablePaymentAllocation();
+    }
+
+    function updateTablePaymentAllocation() {
+        const container = document.getElementById('tablePaymentLines');
+        const status = document.getElementById('tablePaymentAllocation');
+        const addButton = document.getElementById('addTablePaymentMethod');
+        if (!container || !status || !currentOrderQuote) return;
+
+        const rows = Array.from(container.querySelectorAll('.waiter-payment-line'));
+        rows.forEach((row, index) => {
+            const number = index + 1;
+            const caption = row.querySelector('[data-payment-caption]');
+            const remove = row.querySelector('[data-payment-remove]');
+            if (caption) caption.textContent = `Forma ${number}`;
+            if (remove) remove.setAttribute('aria-label', `Remover forma de pagamento ${number}`);
+        });
+        const amountInputs = rows.map((row) => row.querySelector('[data-payment-amount]'));
+        const paidCents = amountInputs.reduce((sum, input) => {
+            const amount = Number(input.value);
+            return sum + (Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : 0);
+        }, 0);
+        const totalCents = Math.round(currentOrderQuote.total * 100);
+        const differenceCents = totalCents - paidCents;
+        const hasInvalidAmount = amountInputs.some((input) => {
+            const amount = Number(input.value);
+            return !Number.isFinite(amount) || amount <= 0;
+        });
+        const removeButtons = rows.map((row) => row.querySelector('.waiter-payment-remove'));
+        removeButtons.forEach((button) => {
+            button.disabled = rows.length <= 1;
+            button.title = rows.length <= 1 ? 'A comanda precisa ter ao menos uma forma de pagamento.' : 'Remover forma de pagamento';
+        });
+        if (addButton) addButton.disabled = rows.length >= 5;
+
+        if (hasInvalidAmount) {
+            status.textContent = 'Informe um valor maior que zero em cada forma de pagamento.';
+            status.classList.remove('is-complete', 'is-over');
+        } else if (differenceCents > 0) {
+            status.textContent = `Faltam ${formatCurrency(differenceCents / 100)} para completar o total.`;
+            status.classList.remove('is-complete', 'is-over');
+        } else if (differenceCents < 0) {
+            status.textContent = `O pagamento excede o total em ${formatCurrency(Math.abs(differenceCents) / 100)}.`;
+            status.classList.remove('is-complete');
+            status.classList.add('is-over');
+        } else {
+            status.textContent = `Total distribuído: ${formatCurrency(paidCents / 100)}. Pronto para confirmar.`;
+            status.classList.remove('is-over');
+            status.classList.add('is-complete');
         }
     }
 
@@ -557,6 +700,17 @@
     }
     const openTablePayment = document.getElementById('openTablePayment');
     if (openTablePayment) openTablePayment.addEventListener('click', abrirPagamentoMesa);
+    const addTablePaymentMethod = document.getElementById('addTablePaymentMethod');
+    if (addTablePaymentMethod) {
+        addTablePaymentMethod.addEventListener('click', () => {
+            if (!currentOrderQuote) return;
+            const container = document.getElementById('tablePaymentLines');
+            const otherAmounts = Array.from(container.querySelectorAll('[data-payment-amount]'))
+                .reduce((sum, input) => sum + Math.round((Number(input.value) || 0) * 100), 0);
+            const remaining = Math.max(0, Math.round(currentOrderQuote.total * 100) - otherAmounts);
+            addTablePaymentLine(remaining / 100);
+        });
+    }
     if (tablePaymentDialog) {
         document.getElementById('closeTablePayment').addEventListener('click', () => tablePaymentDialog.close());
         document.getElementById('cancelTablePayment').addEventListener('click', () => tablePaymentDialog.close());
@@ -565,11 +719,20 @@
         });
         tablePaymentForm.addEventListener('submit', async (event) => {
             event.preventDefault();
-            const amount = Number(document.getElementById('tablePaymentAmount').value);
-            if (!selectedOrder || !currentOrderQuote || !Number.isFinite(amount)
-                || Math.round(amount * 100) !== Math.round(currentOrderQuote.total * 100)) {
+            const paymentRows = Array.from(document.querySelectorAll('#tablePaymentLines .waiter-payment-line'));
+            const payments = paymentRows.map((row) => ({
+                forma_pagamento: row.querySelector('[data-payment-method]').value,
+                valor: Number(row.querySelector('[data-payment-amount]').value)
+            }));
+            const paidCents = payments.reduce((sum, payment) => {
+                return Number.isFinite(payment.valor) && payment.valor > 0
+                    ? sum + Math.round(payment.valor * 100)
+                    : sum;
+            }, 0);
+            if (!selectedOrder || !currentOrderQuote || payments.some((payment) => !Number.isFinite(payment.valor) || payment.valor <= 0)
+                || paidCents !== Math.round(currentOrderQuote.total * 100)) {
                 const errorElement = document.getElementById('tablePaymentError');
-                errorElement.textContent = 'O valor recebido precisa ser igual ao total da comanda.';
+                errorElement.textContent = 'Confira os valores: a soma das formas de pagamento precisa ser igual ao total da comanda.';
                 errorElement.hidden = false;
                 return;
             }
@@ -581,10 +744,10 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         comanda_id: selectedOrder.id,
-                        pagamentos: [{
-                            forma_pagamento: document.getElementById('tablePaymentMethod').value,
-                            valor: amount.toFixed(2)
-                        }],
+                        pagamentos: payments.map((payment) => ({
+                            forma_pagamento: payment.forma_pagamento,
+                            valor: payment.valor.toFixed(2)
+                        })),
                         csrf_token: config.csrfToken
                     })
                 });

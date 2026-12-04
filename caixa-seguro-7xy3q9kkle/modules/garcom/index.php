@@ -309,25 +309,25 @@ try {
             </div>
             <p id="tablePaymentError" class="waiter-form-error" role="alert" hidden></p>
             <div class="waiter-payment-summary">
-                <span>Subtotal</span><strong id="tablePaymentSubtotal">R$ 0,00</strong>
-                <span>Taxa de serviço</span><strong id="tablePaymentTip">R$ 0,00</strong>
-                <span>Total a pagar</span><strong id="tablePaymentTotal">R$ 0,00</strong>
+                <div class="waiter-payment-breakdown">
+                    <span>Subtotal</span><strong id="tablePaymentSubtotal">R$ 0,00</strong>
+                    <span>Taxa de serviço</span><strong id="tablePaymentTip">R$ 0,00</strong>
+                </div>
+                <div class="waiter-payment-total">
+                    <span>Total a pagar</span>
+                    <strong id="tablePaymentTotal">R$ 0,00</strong>
+                </div>
             </div>
-            <label>
-                <span>Forma de pagamento</span>
-                <select id="tablePaymentMethod" required>
-                    <option value="dinheiro">Dinheiro</option>
-                    <option value="pix">PIX</option>
-                    <option value="credito">Cartão de crédito</option>
-                    <option value="debito">Cartão de débito</option>
-                    <option value="outros">Outros</option>
-                </select>
-            </label>
-            <label>
-                <span>Valor recebido</span>
-                <input id="tablePaymentAmount" type="number" min="0.01" step="0.01" required>
-            </label>
-            <p class="waiter-help">O pagamento será registrado no caixa aberto para manter a conferência financeira centralizada.</p>
+            <fieldset class="waiter-payment-methods">
+                <legend>Como o cliente vai pagar?</legend>
+                <p class="waiter-payment-instructions">Use uma forma ou divida o total entre várias.</p>
+                <div id="tablePaymentLines" class="waiter-payment-lines"></div>
+                <button class="waiter-button waiter-button--secondary waiter-payment-add" type="button" id="addTablePaymentMethod">
+                    <i class="bi bi-plus-circle" aria-hidden="true"></i> Adicionar outra forma
+                </button>
+                <p id="tablePaymentAllocation" class="waiter-payment-allocation" aria-live="polite"></p>
+            </fieldset>
+            <p class="waiter-help">O registro será associado ao caixa aberto. Para dinheiro, informe o valor aplicado à comanda; o total precisa fechar exatamente.</p>
             <div class="waiter-dialog-actions">
                 <button class="waiter-button waiter-button--secondary" type="button" id="cancelTablePayment">Cancelar</button>
                 <button class="waiter-button waiter-button--primary" type="submit">Confirmar pagamento</button>

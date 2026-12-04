@@ -206,6 +206,247 @@ body.waiter-app {
     outline: 3px solid rgba(249, 115, 22, 0.16);
 }
 .waiter-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+#tablePaymentDialog {
+    width: min(560px, calc(100% - 24px));
+    max-height: min(92vh, 760px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 18px;
+}
+
+#tablePaymentDialog .waiter-create-form {
+    gap: 16px;
+    padding: clamp(18px, 4vw, 28px);
+}
+
+#tablePaymentDialog .waiter-dialog-heading h2 {
+    font-size: clamp(1.25rem, 3vw, 1.55rem);
+}
+
+#tablePaymentDialog .waiter-payment-summary {
+    display: block;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #f8fafc;
+}
+
+.waiter-payment-breakdown {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 7px 12px;
+    padding: 14px 16px 12px;
+    color: #64748b;
+    font-size: 0.82rem;
+}
+
+.waiter-payment-breakdown strong {
+    color: #334155;
+    font-weight: 650;
+    text-align: right;
+}
+
+.waiter-payment-total {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+    border-top: 1px solid #e2e8f0;
+    background: #fff;
+    color: #0f172a;
+    font-size: 0.95rem;
+    font-weight: 750;
+}
+
+.waiter-payment-total strong {
+    color: #047857;
+    font-size: clamp(1.3rem, 4vw, 1.65rem);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.025em;
+}
+
+.waiter-payment-methods {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+}
+
+.waiter-payment-methods legend {
+    padding: 0 6px;
+    color: #334155;
+    font-size: 0.92rem;
+    font-weight: 750;
+}
+
+.waiter-payment-instructions {
+    margin: -4px 0 0;
+    color: #64748b;
+    font-size: 0.8rem;
+}
+
+.waiter-payment-lines {
+    display: grid;
+    gap: 10px;
+}
+
+.waiter-payment-line {
+    display: grid;
+    gap: 11px;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.waiter-payment-line-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 40px;
+    align-items: end;
+    gap: 8px;
+}
+
+.waiter-payment-method,
+.waiter-payment-amount {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    color: #475569;
+    font-size: 0.77rem;
+    font-weight: 700;
+}
+
+.waiter-payment-line select,
+.waiter-payment-line input {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #fff;
+    color: #0f172a;
+    font: inherit;
+    font-size: 0.95rem;
+}
+
+.waiter-payment-line select:focus,
+.waiter-payment-line input:focus {
+    border-color: #f97316;
+    outline: 3px solid rgba(249, 115, 22, 0.16);
+}
+
+.waiter-payment-amount-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.waiter-payment-line input {
+    font-size: 1.08rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+}
+
+.waiter-payment-fill {
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid #fed7aa;
+    border-radius: 8px;
+    background: #fff7ed;
+    color: #9a3412;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 750;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.waiter-payment-fill:hover {
+    border-color: #fdba74;
+    background: #ffedd5;
+}
+
+.waiter-payment-remove {
+    display: inline-grid;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border: 1px solid #fecaca;
+    border-radius: 9px;
+    background: #fff;
+    color: #b91c1c;
+    cursor: pointer;
+}
+
+.waiter-payment-remove:hover:not(:disabled) {
+    background: #fef2f2;
+}
+
+.waiter-payment-remove:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+.waiter-payment-add {
+    width: 100%;
+    border: 1px dashed #cbd5e1;
+}
+
+.waiter-payment-allocation {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: #fff7ed;
+    color: #9a3412;
+    font-size: 0.83rem;
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+.waiter-payment-allocation.is-complete {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.waiter-payment-allocation.is-over {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+#tablePaymentDialog .waiter-help {
+    margin: -4px 0 0;
+    font-size: 0.78rem;
+}
+
+#tablePaymentDialog .waiter-dialog-actions {
+    position: sticky;
+    bottom: -1px;
+    z-index: 1;
+    margin: 0 -4px -4px;
+    padding: 12px 4px 4px;
+    border-top: 1px solid #e2e8f0;
+    background: #fff;
+}
+
+#tablePaymentDialog .waiter-button--primary {
+    min-width: 180px;
+    box-shadow: 0 3px 8px rgba(234, 88, 12, 0.18);
+}
+
+#tablePaymentDialog .waiter-button:focus-visible,
+#tablePaymentDialog .waiter-payment-remove:focus-visible,
+#tablePaymentDialog .waiter-payment-fill:focus-visible {
+    outline: 3px solid rgba(249, 115, 22, 0.35);
+    outline-offset: 2px;
+}
+
 .waiter-button--secondary {
     border: 1px solid #cbd5e1;
     background: #fff;
@@ -728,6 +969,83 @@ body.waiter-app.dark-theme .waiter-sidebar-close {
     color: #e2e8f0;
 }
 
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-summary,
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-line {
+    border-color: #334155;
+    background: #0f172a;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-total,
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-dialog-actions {
+    border-color: #334155;
+    background: #172033;
+    color: #f1f5f9;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-total strong {
+    color: #6ee7b7;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-breakdown {
+    color: #94a3b8;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-breakdown strong {
+    color: #cbd5e1;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-methods {
+    border-color: #334155;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-methods legend,
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-method,
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-amount {
+    color: #cbd5e1;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-instructions {
+    color: #94a3b8;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-line select,
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-line input {
+    border-color: #475569;
+    background: #0b1120;
+    color: #e2e8f0;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-allocation {
+    background: #422006;
+    color: #fed7aa;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-allocation.is-complete {
+    background: #064e3b;
+    color: #a7f3d0;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-allocation.is-over {
+    background: #450a0a;
+    color: #fecaca;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-remove {
+    border-color: #7f1d1d;
+    background: #1e293b;
+    color: #fca5a5;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-fill {
+    border-color: #7c2d12;
+    background: #431407;
+    color: #fed7aa;
+}
+
+body.waiter-app.dark-theme #tablePaymentDialog .waiter-payment-fill:hover {
+    background: #7c2d12;
+}
+
 @media (max-width: 760px) {
     .waiter-header { min-height: 68px; flex-wrap: wrap; padding: 12px 16px; }
     .waiter-account { flex-wrap: wrap; justify-content: flex-end; }
@@ -745,6 +1063,10 @@ body.waiter-app.dark-theme .waiter-sidebar-close {
     .waiter-product h3 { font-size: 0.78rem; }
     .waiter-product .waiter-button--add { min-height: 30px; padding: 0 6px; font-size: 0.74rem; }
     .waiter-workspace { padding: 16px; }
+    #tablePaymentDialog {
+        width: min(560px, calc(100% - 20px));
+        max-height: min(94vh, 760px);
+    }
 }
 
 @media (max-width: 420px) {
@@ -798,6 +1120,12 @@ body.waiter-app.dark-theme .waiter-sidebar-close {
     .waiter-dashboard-orders { grid-template-columns: 1fr; }
     .waiter-dialog-actions { flex-direction: column-reverse; }
     .waiter-dialog-actions .waiter-button { width: 100%; }
+    #tablePaymentDialog .waiter-dialog-actions {
+        flex-direction: column-reverse;
+    }
+    #tablePaymentDialog .waiter-button--primary { min-width: 0; }
+    .waiter-payment-amount-fields { grid-template-columns: minmax(0, 1fr); }
+    .waiter-payment-fill { min-height: 38px; }
     .waiter-item { grid-template-columns: minmax(0, 1fr) 56px auto; gap: 7px; padding: 9px; }
     .waiter-item-name { font-size: 0.85rem; }
     .waiter-item-price { grid-column: 1; }
