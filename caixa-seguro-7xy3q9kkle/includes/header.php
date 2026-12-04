@@ -13,6 +13,21 @@ $tituloPagina = $tituloPagina ?? 'Ezy Tables';
 $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
 $paginaInicio = rtrim(dirname($scriptName), '/.') === rtrim(PathConfig::url(), '/');
 $paginaAjuda = strpos($scriptName, '/modules/ajuda/') !== false;
+$paginaModulo = '';
+foreach ([
+    'cardapio' => 'menu',
+    'caixa' => 'caixa',
+    'estoque' => 'estoque',
+    'relatorios' => 'relatorios',
+    'admin' => 'admin',
+    'rh' => 'rh',
+    'ajuda' => 'ajuda'
+] as $moduloPath => $moduloNav) {
+    if (strpos($scriptName, '/modules/' . $moduloPath . '/') !== false) {
+        $paginaModulo = $moduloNav;
+        break;
+    }
+}
 $urlGerenciarCardapio = PathConfig::modules('cardapio/');
 
 ?>
@@ -130,6 +145,7 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
                 data-role="<?= htmlspecialchars($usuarioPerfil, ENT_QUOTES, 'UTF-8') ?>"
                 data-home-url="<?= htmlspecialchars(PathConfig::url('index.php'), ENT_QUOTES, 'UTF-8') ?>"
                 data-home-active="<?= $paginaInicio ? 'true' : 'false' ?>"
+                data-active-module="<?= htmlspecialchars($paginaModulo, ENT_QUOTES, 'UTF-8') ?>"
                 data-menu-url="<?= htmlspecialchars($urlGerenciarCardapio, ENT_QUOTES, 'UTF-8') ?>"
                 data-cash-url="<?= htmlspecialchars(PathConfig::modules('caixa/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-stock-url="<?= htmlspecialchars(PathConfig::modules('estoque/'), ENT_QUOTES, 'UTF-8') ?>"
@@ -137,7 +153,6 @@ $urlGerenciarCardapio = PathConfig::modules('cardapio/');
                 data-admin-url="<?= htmlspecialchars(PathConfig::modules('admin/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-rh-url="<?= htmlspecialchars(PathConfig::modules('rh/'), ENT_QUOTES, 'UTF-8') ?>"
                 data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"
-                data-help-active="<?= $paginaAjuda ? 'true' : 'false' ?>"
             ></nav>
 
             <button type="button" class="site-theme-toggle<?= $paginaAjuda ? ' site-theme-toggle--above-widget' : '' ?>" aria-pressed="false" aria-label="Ativar modo escuro" title="Ativar modo escuro">

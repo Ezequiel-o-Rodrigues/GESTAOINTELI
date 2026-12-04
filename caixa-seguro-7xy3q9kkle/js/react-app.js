@@ -16,13 +16,13 @@
         const role = navRoot.dataset.role;
         const links = [
             { key: 'home', title: 'Início', icon: 'bi-speedometer2', href: navRoot.dataset.homeUrl, active: navRoot.dataset.homeActive === 'true' },
-            role === 'admin' && { key: 'menu', title: 'Cardápio', icon: 'bi-journal-text', href: navRoot.dataset.menuUrl },
-            (role === 'admin' || role === 'caixa') && { key: 'caixa', title: 'Caixa', icon: 'bi-cash-stack', href: navRoot.dataset.cashUrl },
-            (role === 'admin' || role === 'estoque') && { key: 'estoque', title: 'Estoque', icon: 'bi-box-seam', href: navRoot.dataset.stockUrl },
-            ['admin', 'caixa', 'estoque'].includes(role) && { key: 'relatorios', title: 'Relatórios', icon: 'bi-bar-chart-line', href: navRoot.dataset.reportsUrl },
-            role === 'admin' && { key: 'admin', title: 'Admin', icon: 'bi-gear', href: navRoot.dataset.adminUrl },
-            (role === 'admin' || role === 'rh') && { key: 'rh', title: 'RH', icon: 'bi-person-vcard', href: navRoot.dataset.rhUrl },
-            { key: 'ajuda', title: 'Ajuda', icon: 'bi-question-circle', href: navRoot.dataset.helpUrl, active: navRoot.dataset.helpActive === 'true' },
+            role === 'admin' && { key: 'menu', title: 'Cardápio', icon: 'bi-journal-text', href: navRoot.dataset.menuUrl, active: navRoot.dataset.activeModule === 'menu' },
+            (role === 'admin' || role === 'caixa') && { key: 'caixa', title: 'Caixa', icon: 'bi-cash-stack', href: navRoot.dataset.cashUrl, active: navRoot.dataset.activeModule === 'caixa' },
+            (role === 'admin' || role === 'estoque') && { key: 'estoque', title: 'Estoque', icon: 'bi-box-seam', href: navRoot.dataset.stockUrl, active: navRoot.dataset.activeModule === 'estoque' },
+            ['admin', 'caixa', 'estoque'].includes(role) && { key: 'relatorios', title: 'Relatórios', icon: 'bi-bar-chart-line', href: navRoot.dataset.reportsUrl, active: navRoot.dataset.activeModule === 'relatorios' },
+            role === 'admin' && { key: 'admin', title: 'Admin', icon: 'bi-gear', href: navRoot.dataset.adminUrl, active: navRoot.dataset.activeModule === 'admin' },
+            (role === 'admin' || role === 'rh') && { key: 'rh', title: 'RH', icon: 'bi-person-vcard', href: navRoot.dataset.rhUrl, active: navRoot.dataset.activeModule === 'rh' },
+            { key: 'ajuda', title: 'Ajuda', icon: 'bi-question-circle', href: navRoot.dataset.helpUrl, active: navRoot.dataset.activeModule === 'ajuda' },
         ].filter(Boolean);
 
         return h(React.Fragment, null, ...links.map((link) => h('a', {
