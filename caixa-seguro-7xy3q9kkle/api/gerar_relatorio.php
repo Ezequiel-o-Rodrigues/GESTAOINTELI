@@ -601,16 +601,47 @@ function relatorioDesempenhoGarcons(PDO $db, string $inicio, string $fim): array
         'garcons' => ['id', 'nome'],
     ]);
 
+    $hasGarcomUsuario = relatorioColumnExists($db, 'comandas', 'garcom_usuario_id')
+        && relatorioTableExists($db, 'usuarios')
+        && relatorioColumnExists($db, 'usuarios', 'id')
+        && relatorioColumnExists($db, 'usuarios', 'nome');
+    $usuarioJoin = $hasGarcomUsuario
+        ? 'LEFT JOIN usuarios u ON u.id = c.garcom_usuario_id'
+        : '';
+    $garcomNome = $hasGarcomUsuario ? 'COALESCE(u.nome, g.nome)' : 'g.nome';
+    $garcomFilter = $hasGarcomUsuario
+        ? '(u.id IS NOT NULL OR g.id IS NOT NULL)'
+        : 'g.id IS NOT NULL';
+
+    if ($hasGarcomUsuario) {
+        $usuarioFuncionario = relatorioColumnExists($db, 'usuarios', 'funcionario_id')
+            ? 'u.funcionario_id'
+            : 'NULL';
+        $garcomFuncionario = relatorioColumnExists($db, 'garcons', 'funcionario_id')
+            ? 'g.funcionario_id'
+            : 'NULL';
+        $funcionarioId = "COALESCE({$usuarioFuncionario}, {$garcomFuncionario})";
+        $garcomIdentidade = "CASE
+            WHEN {$funcionarioId} IS NOT NULL THEN CONCAT('funcionario:', {$funcionarioId})
+            WHEN u.id IS NOT NULL THEN CONCAT('usuario:', u.id)
+            ELSE CONCAT('garcom:', g.id)
+        END";
+    } else {
+        $garcomIdentidade = "CONCAT('garcom:', g.id)";
+    }
+
     $rows = relatorioRun(
         $db,
-        "SELECT g.nome AS garcom, COUNT(c.id) AS comandas_atendidas,
+        "SELECT {$garcomNome} AS garcom, COUNT(c.id) AS comandas_atendidas,
                 SUM(c.valor_total) AS faturamento,
                 AVG(c.valor_total) AS ticket_medio
          FROM comandas c
-         JOIN garcons g ON g.id = c.garcom_id
+         LEFT JOIN garcons g ON g.id = c.garcom_id
+         {$usuarioJoin}
          WHERE c.status = 'fechada'
+           AND {$garcomFilter}
            AND " . relatorioComandaPeriodoSql() . "
-         GROUP BY g.id, g.nome
+         GROUP BY {$garcomIdentidade}, {$garcomNome}
          ORDER BY faturamento DESC",
         relatorioComandaPeriodoParams($inicio, $fim)
     );
