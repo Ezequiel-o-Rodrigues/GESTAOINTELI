@@ -97,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         data-notice="<?= isset($_GET['expired']) ? 'Sessão expirada. Faça login novamente.' : (isset($_GET['logout']) ? 'Você saiu do sistema.' : '') ?>"
         data-email="<?= htmlspecialchars($_POST['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
         data-cardapio="<?= $destinoCardapio ? 'true' : 'false' ?>"
-        data-logo-url="assets/ezy-tables-logo.png"
+        data-logo-url="assets/ezy-tables-logo.png?v=<?= filemtime(__DIR__ . '/assets/ezy-tables-logo.png') ?>"
     ></div>
     <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
