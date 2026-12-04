@@ -205,6 +205,28 @@
             document.getElementById('cash-navigation-toggle')?.focus();
         }
 
+        const navigationToggleSlot = document.getElementById('cash-navigation-toggle-slot');
+        if (!navigationToggleSlot) {
+            console.error('O local do botão de navegação do caixa não foi encontrado.');
+        }
+        const navigationToggle = navigationToggleSlot
+            ? ReactDOM.createPortal(h('button', {
+                id: 'cash-navigation-toggle',
+                className: `cash-navigation-toggle${navigationOpen ? ' is-open' : ''}`,
+                type: 'button',
+                onClick: toggleNavigation,
+                'aria-expanded': navigationOpen,
+                'aria-controls': 'cash-navigation-sidebar',
+                'aria-label': navigationOpen ? 'Fechar menu lateral' : 'Abrir menu lateral',
+                title: navigationOpen ? 'Fechar menu lateral' : 'Abrir menu lateral'
+            },
+                h('i', {
+                    className: `bi ${navigationOpen ? 'bi-chevron-left' : 'bi-chevron-right'}`,
+                    'aria-hidden': 'true'
+                })
+            ), navigationToggleSlot)
+            : null;
+
         React.useEffect(() => {
             const panel = document.getElementById('cash-operations');
             if (!panel) {
@@ -259,21 +281,7 @@
         }, [navigationOpen]);
 
         return h(React.Fragment, null,
-            h('button', {
-                id: 'cash-navigation-toggle',
-                className: `cash-navigation-toggle${navigationOpen ? ' is-open' : ''}`,
-                type: 'button',
-                onClick: toggleNavigation,
-                'aria-expanded': navigationOpen,
-                'aria-controls': 'cash-navigation-sidebar',
-                'aria-label': navigationOpen ? 'Fechar menu lateral' : 'Abrir menu lateral',
-                title: navigationOpen ? 'Fechar menu lateral' : 'Abrir menu lateral'
-            },
-                h('i', {
-                    className: `bi ${navigationOpen ? 'bi-chevron-left' : 'bi-chevron-right'}`,
-                    'aria-hidden': 'true'
-                })
-            ),
+            navigationToggle,
             h('button', {
                 className: 'cash-navigation-backdrop',
                 type: 'button',

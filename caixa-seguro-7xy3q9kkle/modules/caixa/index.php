@@ -616,6 +616,7 @@ try {
     <div class="comanda-horizontal">
         <div class="comanda-info-horizontal">
             <span class="comanda-numero" id="numero-comanda">--</span>
+            <span class="cash-navigation-toggle-slot" id="cash-navigation-toggle-slot"></span>
             <button type="button" class="btn btn-orders" id="toggle-open-orders" aria-expanded="false" aria-controls="open-orders-panel">
                 <i class="bi bi-list-ul" aria-hidden="true"></i> Comandas
             </button>
