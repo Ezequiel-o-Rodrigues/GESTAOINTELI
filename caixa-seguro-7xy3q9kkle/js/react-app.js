@@ -142,6 +142,7 @@
 
     function CashHeaderApp() {
         const [darkMode, setDarkMode] = React.useState(document.body.classList.contains('dark-theme'));
+        const [cashOperationsOpen, setCashOperationsOpen] = React.useState(false);
         const role = root.dataset.role;
         const moduleLinks = [
             { key: 'menu', title: 'Cardápio', icon: 'bi-journal-text', href: root.dataset.menuUrl, roles: ['admin'] },
@@ -161,6 +162,48 @@
                 console.warn('Não foi possível salvar a preferência de tema do caixa.', error);
             }
         }
+
+        function toggleCashOperations() {
+            const panel = document.getElementById('cash-operations');
+            if (!panel) {
+                console.error('O painel Caixa e turnos não foi encontrado.');
+                return;
+            }
+
+            panel.open = !panel.open;
+            setCashOperationsOpen(panel.open);
+        }
+
+        React.useEffect(() => {
+            const panel = document.getElementById('cash-operations');
+            if (!panel) {
+                console.error('O painel Caixa e turnos não foi encontrado.');
+                return undefined;
+            }
+
+            const closePanel = () => {
+                panel.open = false;
+                setCashOperationsOpen(false);
+            };
+            const onPointerDown = (event) => {
+                if (panel.open && !panel.contains(event.target) && !root.contains(event.target)) {
+                    closePanel();
+                }
+            };
+            const onKeyDown = (event) => {
+                if (event.key === 'Escape' && panel.open) {
+                    closePanel();
+                    document.getElementById('cash-operations-toggle')?.focus();
+                }
+            };
+
+            document.addEventListener('pointerdown', onPointerDown);
+            document.addEventListener('keydown', onKeyDown);
+            return () => {
+                document.removeEventListener('pointerdown', onPointerDown);
+                document.removeEventListener('keydown', onKeyDown);
+            };
+        }, []);
 
         return h('div', { className: 'mini-header' },
             h('div', { className: 'mini-header-inner' },
@@ -182,6 +225,19 @@
                     },
                         h('i', { className: `bi ${darkMode ? 'bi-sun' : 'bi-moon-stars'}`, 'aria-hidden': 'true' }),
                         h('span', null, darkMode ? 'Modo claro' : 'Modo escuro')
+                    ),
+                    h('button', {
+                        id: 'cash-operations-toggle',
+                        className: `cash-home-link cash-operations-toggle${cashOperationsOpen ? ' is-active' : ''}`,
+                        type: 'button',
+                        onClick: toggleCashOperations,
+                        'aria-expanded': cashOperationsOpen,
+                        'aria-controls': 'cash-operations',
+                        title: 'Caixa e turnos',
+                        'aria-label': 'Caixa e turnos'
+                    },
+                        h('i', { className: 'bi bi-safe2', 'aria-hidden': 'true' }),
+                        h('span', null, 'Caixa e turnos')
                     ),
                     h('a', { className: 'cash-home-link', href: root.dataset.homeUrl, title: 'Voltar ao início', 'aria-label': 'Voltar ao início' },
                         h('i', { className: 'bi bi-house', 'aria-hidden': 'true' }),

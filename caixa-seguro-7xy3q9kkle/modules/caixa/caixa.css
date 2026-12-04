@@ -114,6 +114,16 @@ body.cash-register .dashboard-brand-subtitle {
     color: #fff;
 }
 
+.cash-operations-toggle {
+    background: transparent;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.cash-operations-toggle.is-active {
+    border-color: rgba(251, 146, 60, 0.75);
+}
+
 .cash-theme-toggle {
     position: fixed;
     z-index: 1050;
@@ -1453,50 +1463,20 @@ body.cash-register .conteudo-principal {
 }
 
 body.cash-register .cash-operations {
-    flex: 0 0 auto;
-    overflow: hidden;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    position: fixed;
+    z-index: 1040;
+    top: 78px;
+    right: 20px;
+    width: min(660px, calc(100vw - 32px));
+    max-height: calc(100vh - 94px);
 }
 
-body.cash-register .cash-operations > summary {
-    display: flex;
-    min-height: 44px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 14px;
-    color: #0f172a;
-    cursor: pointer;
-    font-size: 0.9rem;
-    font-weight: 700;
-    list-style: none;
-}
-
-body.cash-register .cash-operations > summary::-webkit-details-marker {
+body.cash-register .cash-operations:not([open]) {
     display: none;
 }
 
-body.cash-register .cash-operations > summary::after {
-    content: '+';
-    color: #ea580c;
-    font-size: 1.15rem;
-}
-
-body.cash-register .cash-operations[open] > summary::after {
-    content: '\2212';
-}
-
-body.cash-register .cash-operations > summary .bi {
-    margin-right: 7px;
-    color: #ea580c;
-}
-
-body.cash-register .cash-operations > summary:focus-visible {
-    outline: 3px solid #fdba74;
-    outline-offset: -3px;
+body.cash-register .cash-operations > summary {
+    display: none;
 }
 
 body.cash-register .cash-operations-hint {
@@ -1510,7 +1490,48 @@ body.cash-register .cash-operations-hint {
 body.cash-register .cash-operations-content {
     display: grid;
     gap: 8px;
-    padding: 0 10px 10px;
+    max-height: calc(100vh - 94px);
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
+}
+
+body.cash-register .cash-operations-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px 4px;
+    color: #0f172a;
+}
+
+body.cash-register .cash-operations-heading .bi {
+    margin-right: 7px;
+    color: #ea580c;
+}
+
+@media (max-width: 600px) {
+    body.cash-register .cash-operations {
+        top: 150px;
+        right: 8px;
+        width: calc(100vw - 16px);
+        max-height: calc(100dvh - 158px);
+    }
+
+    body.cash-register .cash-operations-content {
+        max-height: calc(100dvh - 158px);
+        padding: 10px;
+    }
+
+    body.cash-register .cash-operations-hint {
+        flex-basis: 100%;
+        margin-left: 0;
+        text-align: left;
+    }
 }
 
 body.cash-register .cash-close-panel,
@@ -1715,7 +1736,7 @@ body.cash-register .produto-card:focus-visible {
 
 body.cash-register.dark-theme .cash-close-panel,
 body.cash-register.dark-theme .filtros-container,
-body.cash-register.dark-theme .cash-operations,
+body.cash-register.dark-theme .cash-operations-content,
 body.cash-register.dark-theme .produto-card,
 body.cash-register.dark-theme .produto-card[data-produto-categoria] {
     border-color: #334155;

@@ -702,12 +702,15 @@ try {
     </div>
     <!-- CONTEÚDO PRINCIPAL - MAIS ESPAÇO PARA PRODUTOS -->
     <div class="conteudo-principal">
-        <details class="cash-operations">
+        <details id="cash-operations" class="cash-operations" role="region" aria-label="Caixa e turnos">
             <summary>
-                <span><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e turnos</span>
-                <span class="cash-operations-hint" id="cash-operations-status">Consultando turno...</span>
+                Caixa e turnos
             </summary>
             <div class="cash-operations-content">
+                <div class="cash-operations-heading">
+                    <strong><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e turnos</strong>
+                    <span class="cash-operations-hint" id="cash-operations-status" aria-live="polite">Consultando turno...</span>
+                </div>
                 <section id="fechamento-caixa-panel" class="cash-close-panel" aria-labelledby="fechamento-caixa-title">
                     <div class="cash-close-copy">
                         <h2 id="fechamento-caixa-title"><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e conferência</h2>
