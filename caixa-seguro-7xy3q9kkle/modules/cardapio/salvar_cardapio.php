@@ -35,6 +35,33 @@ try {
         throw new RuntimeException('Não foi possível conectar ao banco de dados do caixa.');
     }
 
+    if ($acao === 'salvar_setores_producao') {
+        $setoresEnviados = $_POST['setores_producao'] ?? null;
+        if (!is_array($setoresEnviados) || !$setoresEnviados) {
+            throw new RuntimeException('Selecione o setor de produção para cada categoria.');
+        }
+        $setoresPermitidos = ['nenhum', 'cozinha', 'bar'];
+        $stmt = $db->query('SELECT id FROM categorias');
+        $categoriasExistentes = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        if (count($setoresEnviados) !== count($categoriasExistentes)) {
+            throw new RuntimeException('As categorias foram alteradas. Atualize a página e tente novamente.');
+        }
+
+        $db->beginTransaction();
+        $stmt = $db->prepare('UPDATE categorias SET setor_producao = ? WHERE id = ?');
+        foreach ($setoresEnviados as $categoriaIdRaw => $setor) {
+            $categoriaId = filter_var($categoriaIdRaw, FILTER_VALIDATE_INT);
+            if (!$categoriaId || !in_array($categoriaId, $categoriasExistentes, true)
+                || !is_string($setor) || !in_array($setor, $setoresPermitidos, true)) {
+                throw new RuntimeException('Uma categoria ou setor de produção é inválido.');
+            }
+            $stmt->execute([$setor, $categoriaId]);
+        }
+        $db->commit();
+        header('Location: ' . PathConfig::modules('cardapio/index.php?msg=' . urlencode('Setores de produção salvos.')));
+        exit;
+    }
+
     if ($acao === 'salvar_categoria') {
         $categoriaId = ($_POST['categoria_id'] ?? '') === ''
             ? null
@@ -207,6 +234,9 @@ try {
     header('Location: ' . PathConfig::modules('cardapio/index.php?msg=' . urlencode('Alterações salvas.')));
     exit;
 } catch (Throwable $e) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
     if ($arquivoNovo && is_file($arquivoNovo['caminho'])) {
         if (!unlink($arquivoNovo['caminho'])) {
             error_log('Não foi possível remover o upload temporário após falha: ' . $arquivoNovo['caminho']);

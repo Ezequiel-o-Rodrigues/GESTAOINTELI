@@ -5,6 +5,10 @@ requireModuleAccess('garcom');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/menu-images.php';
 
+if (!isset($_SESSION['csrf_cashier'])) {
+    $_SESSION['csrf_cashier'] = bin2hex(random_bytes(32));
+}
+
 $produtos = [];
 $categoriasProduto = [];
 $erroProdutos = '';
@@ -34,11 +38,20 @@ try {
 }
 
 $usar_mapa_mesas = false;
+$paymentMode = 'cashier';
 $erro_config_mapa_mesas = false;
 try {
     $stmt_mapa = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'usar_mapa_mesas'");
     $stmt_mapa->execute();
     $usar_mapa_mesas = $stmt_mapa->fetchColumn() === '1';
+
+    $stmt_payment = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'payment_mode'");
+    $stmt_payment->execute();
+    $configuredPaymentMode = $stmt_payment->fetchColumn();
+    if (is_string($configuredPaymentMode)
+        && in_array($configuredPaymentMode, ['cashier', 'table', 'both'], true)) {
+        $paymentMode = $configuredPaymentMode;
+    }
 } catch (PDOException $e) {
     error_log('Erro ao carregar configuração do mapa de mesas no módulo Garçom: ' . $e->getMessage());
     $erro_config_mapa_mesas = true;
@@ -168,6 +181,17 @@ try {
                         </div>
                     </div>
 
+                    <div class="waiter-detail-actions">
+                        <button class="waiter-button waiter-button--secondary" type="button" id="prepareProductionTickets">
+                            <i class="bi bi-printer" aria-hidden="true"></i> Tickets de cozinha/bar
+                        </button>
+                        <?php if (in_array($paymentMode, ['table', 'both'], true)): ?>
+                        <button class="waiter-button waiter-button--primary" type="button" id="openTablePayment">
+                            <i class="bi bi-credit-card" aria-hidden="true"></i> Receber na mesa
+                        </button>
+                        <?php endif; ?>
+                    </div>
+                    <div id="productionTickets" class="waiter-production-tickets" hidden aria-live="polite"></div>
                     <div id="orderItems" class="waiter-items">
                         <p class="waiter-empty">Nenhum item adicionado.</p>
                     </div>
@@ -175,7 +199,9 @@ try {
                         <span>Total parcial</span>
                         <strong id="orderTotal">R$ 0,00</strong>
                     </div>
+                    <?php if (!in_array($paymentMode, ['table', 'both'], true)): ?>
                     <p class="waiter-help">A finalização da comanda é feita exclusivamente pelo caixa.</p>
+                    <?php endif; ?>
                 </section>
 
                 <section class="waiter-card waiter-products-section" aria-labelledby="products-title">
@@ -267,11 +293,56 @@ try {
         </section>
     </main>
 
+    <?php if (in_array($paymentMode, ['table', 'both'], true)): ?>
+    <dialog id="tablePaymentDialog" class="waiter-create-dialog" aria-labelledby="table-payment-title">
+        <form id="tablePaymentForm" class="waiter-create-form">
+            <div class="waiter-dialog-heading">
+                <div>
+                    <p class="waiter-eyebrow">PAGAMENTO NA MESA</p>
+                    <h2 id="table-payment-title">Finalizar comanda</h2>
+                </div>
+                <button class="waiter-icon-button" type="button" id="closeTablePayment" aria-label="Fechar">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+            <p id="tablePaymentError" class="waiter-form-error" role="alert" hidden></p>
+            <div class="waiter-payment-summary">
+                <span>Subtotal</span><strong id="tablePaymentSubtotal">R$ 0,00</strong>
+                <span>Taxa de serviço</span><strong id="tablePaymentTip">R$ 0,00</strong>
+                <span>Total a pagar</span><strong id="tablePaymentTotal">R$ 0,00</strong>
+            </div>
+            <label>
+                <span>Forma de pagamento</span>
+                <select id="tablePaymentMethod" required>
+                    <option value="dinheiro">Dinheiro</option>
+                    <option value="pix">PIX</option>
+                    <option value="credito">Cartão de crédito</option>
+                    <option value="debito">Cartão de débito</option>
+                    <option value="outros">Outros</option>
+                </select>
+            </label>
+            <label>
+                <span>Valor recebido</span>
+                <input id="tablePaymentAmount" type="number" min="0.01" step="0.01" required>
+            </label>
+            <p class="waiter-help">O pagamento será registrado no caixa aberto para manter a conferência financeira centralizada.</p>
+            <div class="waiter-dialog-actions">
+                <button class="waiter-button waiter-button--secondary" type="button" id="cancelTablePayment">Cancelar</button>
+                <button class="waiter-button waiter-button--primary" type="submit">Confirmar pagamento</button>
+            </div>
+        </form>
+    </dialog>
+    <?php endif; ?>
+
     <script>
         window.garcomConfig = {
             ordersUrl:    <?= json_encode(PathConfig::api('garcom_comandas.php')) ?>,
             itemsUrl:     <?= json_encode(PathConfig::api('garcom_itens.php')) ?>,
             removeItemUrl:<?= json_encode(PathConfig::api('garcom_remover_item.php')) ?>,
+            productionTicketsUrl: <?= json_encode(PathConfig::api('tickets_producao.php')) ?>,
+            finalizeOrderUrl: <?= json_encode(PathConfig::api('finalizar_comanda.php')) ?>,
+            paymentEnabled: <?= in_array($paymentMode, ['table', 'both'], true) ? 'true' : 'false' ?>,
+            csrfToken: <?= json_encode($_SESSION['csrf_cashier']) ?>,
             mapaMesasUrl: <?= json_encode(PathConfig::api('mapa_mesas.php')) ?>,
             novaComandaUrl: <?= json_encode(PathConfig::api('nova_comanda.php')) ?>,
             usarMapaMesas: <?= $usar_mapa_mesas ? 'true' : 'false' ?>,
@@ -330,6 +401,7 @@ try {
     </div>
     <?php endif; ?>
     <script src="<?= htmlspecialchars(PathConfig::url('js/theme-toggle.js'), ENT_QUOTES, 'UTF-8') ?>?v=2"></script>
+    <script src="<?= htmlspecialchars(PathConfig::modules('caixa/producao-impressao.js'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/../caixa/producao-impressao.js') ?>"></script>
     <script src="<?= htmlspecialchars(PathConfig::modules('garcom/garcom.js'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/garcom.js') ?>"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/api-auth.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/taxa-servico.php';
 require_once __DIR__ . '/../includes/turnos-config.php';
+require_once __DIR__ . '/../includes/turno-fechamento.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -27,7 +28,8 @@ try {
         $participantesEquipe = [];
         if ($turno) {
             $stmt = $db->prepare(
-                'SELECT turno_configuracao_id, turno_nome_snapshot, abertura_excepcional_justificativa
+                'SELECT turno_configuracao_id, turno_nome_snapshot, abertura_excepcional_justificativa,
+                        auto_close_bloqueado_em
                  FROM turnos_caixa WHERE id = ?'
             );
             $stmt->execute([(int) $turno['id']]);
@@ -86,8 +88,8 @@ try {
     $config = obterConfiguracaoTaxaServico($db);
 
     if ($action === 'open') {
-        if ($config['mode'] !== 'global' && $config['team_rate_percent'] <= 0) {
-            throw new DomainException('O turno só é necessário para rateio GLOBAL dos garçons ou para a fatia da equipe.');
+        if (!taxaServicoExigeTurno($config)) {
+            throw new DomainException('Configure uma taxa de serviço para garçons ou equipe antes de abrir o turno.');
         }
         $turnosConfigurados = carregarTurnosConfigurados($db);
         $turnoPrevisto = encontrarTurnoConfigurado($turnosConfigurados, horaAtualTurnos($db));
@@ -112,16 +114,24 @@ try {
             $db->prepare('UPDATE turno_caixa_atual SET turno_caixa_id = NULL WHERE id = 1')->execute();
         }
 
-        $participantes = [];
-        if ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0) {
-            $participantes = obterFuncionariosElegiveisTaxa($db, 'garcom');
+        $garconsDoTurno = $config['waiter_rate_percent'] > 0
+            ? obterFuncionariosElegiveisTaxa(
+                $db,
+                'garcom',
+                $turnoPrevisto === null ? null : (int) $turnoPrevisto['id']
+            )
+            : [];
+        if ($config['waiter_rate_percent'] > 0 && !$garconsDoTurno) {
+            throw new DomainException('Associe ao turno pelo menos um garçom ativo com conta de acesso ativa.');
         }
-        if ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0 && !$participantes) {
-            throw new DomainException('Cadastre ao menos um funcionário garçom ativo com conta de acesso ativa para participar do rateio GLOBAL.');
-        }
+        $participantes = $garconsDoTurno;
 
         $participantesEquipe = $config['team_rate_percent'] > 0
-            ? obterFuncionariosElegiveisTaxa($db)
+            ? obterFuncionariosElegiveisTaxa(
+                $db,
+                null,
+                $turnoPrevisto === null ? null : (int) $turnoPrevisto['id']
+            )
             : [];
         if ($config['team_rate_percent'] > 0 && !$participantesEquipe) {
             throw new DomainException('Cadastre ao menos um funcionário ativo que não seja garçom para participar do rateio da equipe.');
@@ -131,15 +141,18 @@ try {
         $stmt = $db->prepare(
             "INSERT INTO turnos_caixa
                 (status, aberto_por_usuario_id, aberto_por_nome_snapshot, data_abertura,
-                 turno_configuracao_id, turno_nome_snapshot, abertura_excepcional_justificativa)
-             VALUES ('aberto', ?, ?, NOW(), ?, ?, ?)"
+                 turno_configuracao_id, turno_nome_snapshot, abertura_excepcional_justificativa,
+                 turno_hora_inicio_snapshot, turno_hora_fim_snapshot)
+             VALUES ('aberto', ?, ?, NOW(), ?, ?, ?, ?, ?)"
         );
         $stmt->execute([
             $usuario['id'],
             $usuario['nome'],
             $turnoPrevisto === null ? null : (int) $turnoPrevisto['id'],
             $turnoPrevisto === null ? 'Exceção de horário' : (string) $turnoPrevisto['nome'],
-            $turnoPrevisto === null ? $justificativa : null
+            $turnoPrevisto === null ? $justificativa : null,
+            $turnoPrevisto === null ? null : (string) $turnoPrevisto['hora_inicio'],
+            $turnoPrevisto === null ? null : (string) $turnoPrevisto['hora_fim']
         ]);
         $turnoId = (int) $db->lastInsertId();
 
@@ -189,144 +202,18 @@ try {
         throw new DomainException('Não há turno aberto para encerrar.');
     }
     $turnoId = (int) $currentTurnoId;
-    $stmt = $db->prepare("SELECT id FROM turnos_caixa WHERE id = ? AND status = 'aberto' FOR UPDATE");
-    $stmt->execute([$turnoId]);
-    if (!$stmt->fetchColumn()) {
-        throw new DomainException('O turno atual não está aberto.');
-    }
-
-    $stmt = $db->prepare("SELECT COUNT(*) FROM comandas WHERE turno_caixa_id = ? AND status = 'aberta'");
-    $stmt->execute([$turnoId]);
-    if ((int) $stmt->fetchColumn() > 0) {
-        throw new DomainException('Feche ou transfira todas as comandas abertas deste turno antes de encerrá-lo.');
-    }
-
-    $stmt = $db->prepare(
-        "SELECT COALESCE(SUM(taxa_servico_garcons_valor_snapshot), 0)
-         FROM comandas
-         WHERE turno_caixa_id = ?
-           AND status = 'fechada'
-           AND taxa_servico_modalidade_snapshot = 'global'"
-    );
-    $stmt->execute([$turnoId]);
-    $totalTaxaGarcons = round((float) $stmt->fetchColumn(), 2);
-
-    $stmt = $db->prepare(
-        "SELECT COALESCE(SUM(taxa_servico_equipe_valor_snapshot), 0)
-         FROM comandas
-         WHERE turno_caixa_id = ? AND status = 'fechada'"
-    );
-    $stmt->execute([$turnoId]);
-    $totalTaxaEquipe = round((float) $stmt->fetchColumn(), 2);
-    $totalTaxa = round($totalTaxaGarcons + $totalTaxaEquipe, 2);
-
-    $stmt = $db->prepare(
-        'SELECT funcionario_id, usuario_id, nome_snapshot, categoria_snapshot
-         FROM turnos_caixa_participantes
-         WHERE turno_caixa_id = ?
-         ORDER BY usuario_id'
-    );
-    $stmt->execute([$turnoId]);
-    $participantes = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    if ($totalTaxaGarcons > 0 && !$participantes) {
-        throw new DomainException('O turno não possui participantes registrados para distribuir a fatia dos garçons.');
-    }
-
-    $bases = [];
-    foreach ($participantes as $participante) {
-        $bases[(int) $participante['funcionario_id']] = 1;
-    }
-    $valores = dividirValorProporcional($totalTaxaGarcons, $bases);
-    $stmt = $db->prepare(
-        'INSERT INTO gorjeta_distribuicoes_turno
-            (turno_caixa_id, funcionario_id, usuario_id, usuario_nome_snapshot, categoria_snapshot, valor_distribuido)
-         VALUES (?, ?, ?, ?, ?, ?)'
-    );
-    $totalDistribuido = 0.0;
-    foreach ($participantes as $participante) {
-        $valor = $valores[(int) $participante['funcionario_id']] ?? 0;
-        $totalDistribuido = round($totalDistribuido + $valor, 2);
-        $stmt->execute([
-            $turnoId,
-            (int) $participante['funcionario_id'],
-            (int) $participante['usuario_id'],
-            $participante['nome_snapshot'],
-            $participante['categoria_snapshot'],
-            $valor
-        ]);
-    }
-
-    $stmt = $db->prepare(
-        'SELECT funcionario_id, usuario_id, nome_snapshot, categoria_snapshot
-         FROM turnos_caixa_participantes_equipe_funcionarios
-         WHERE turno_caixa_id = ?
-         ORDER BY funcionario_id'
-    );
-    $stmt->execute([$turnoId]);
-    $participantesEquipe = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    if ($totalTaxaEquipe > 0 && !$participantesEquipe) {
-        throw new DomainException('O turno não possui participantes registrados para distribuir a fatia da equipe.');
-    }
-
-    $basesEquipe = [];
-    foreach ($participantesEquipe as $participante) {
-        $basesEquipe[(int) $participante['funcionario_id']] = 1;
-    }
-    $valoresEquipe = dividirValorProporcional($totalTaxaEquipe, $basesEquipe);
-    $stmtEquipe = $db->prepare(
-        'INSERT INTO gorjeta_distribuicoes_turno_equipe_funcionarios
-            (turno_caixa_id, funcionario_id, usuario_id, funcionario_nome_snapshot, categoria_snapshot, valor_distribuido)
-         VALUES (?, ?, ?, ?, ?, ?)'
-    );
-    foreach ($participantesEquipe as $participante) {
-        $valor = $valoresEquipe[(int) $participante['funcionario_id']] ?? 0;
-        $totalDistribuido = round($totalDistribuido + $valor, 2);
-        $stmtEquipe->execute([
-            $turnoId,
-            (int) $participante['funcionario_id'],
-            $participante['usuario_id'],
-            $participante['nome_snapshot'],
-            $participante['categoria_snapshot'],
-            $valor
-        ]);
-    }
-
     $usuario = buscarUsuarioAuditoria($db, (int) $_SESSION['usuario_id']);
-    $stmt = $db->prepare(
-        "UPDATE turnos_caixa
-         SET status = 'fechado',
-             fechado_por_usuario_id = ?,
-             fechado_por_nome_snapshot = ?,
-             data_fechamento = NOW(),
-             total_taxa_servico = ?,
-             total_taxa_garcons = ?,
-             total_taxa_equipe = ?,
-             total_distribuido = ?
-         WHERE id = ? AND status = 'aberto'"
-    );
-    $stmt->execute([
-        $usuario['id'],
-        $usuario['nome'],
-        $totalTaxa,
-        $totalTaxaGarcons,
-        $totalTaxaEquipe,
-        $totalDistribuido,
-        $turnoId
-    ]);
-    if ($stmt->rowCount() !== 1) {
-        throw new DomainException('O turno já foi encerrado por outro operador.');
-    }
-    $db->prepare('UPDATE turno_caixa_atual SET turno_caixa_id = NULL WHERE id = 1')->execute();
+    $resultado = fecharTurnoOperacional($db, $turnoId, $usuario);
     $db->commit();
 
     responderTurnoCaixa(200, [
         'success' => true,
         'message' => 'Turno encerrado e gorjetas distribuídas.',
-        'turno_id' => $turnoId,
-        'total_taxa_servico' => $totalTaxa,
-        'total_taxa_garcons' => $totalTaxaGarcons,
-        'total_taxa_equipe' => $totalTaxaEquipe,
-        'total_distribuido' => $totalDistribuido
+        'turno_id' => $resultado['turno_id'],
+        'total_taxa_servico' => $resultado['total_taxa_servico'],
+        'total_taxa_garcons' => $resultado['total_taxa_garcons'],
+        'total_taxa_equipe' => $resultado['total_taxa_equipe'],
+        'total_distribuido' => $resultado['total_distribuido']
     ]);
 } catch (DomainException $e) {
     if (isset($db) && $db instanceof PDO && $db->inTransaction()) {

@@ -49,6 +49,8 @@ public_html/
 ├── js/
 │   ├── main.js
 │   └── path-config.js
+├── scripts/
+│   └── fechar-turnos-automaticamente.php
 └── modules/
     ├── admin/
     │   ├── index.php
@@ -56,6 +58,7 @@ public_html/
     ├── caixa/
     │   ├── index.php
     │   ├── caixa.js
+    │   ├── producao-impressao.js
     │   ├── comandas-abertas.js
     │   ├── criar_comanda.php
     │   └── impressao-service.js
@@ -133,6 +136,45 @@ o sistema associa o turno correspondente ao horário atual. A abertura e o
 fechamento continuam manuais. Fora dos horários configurados, a abertura exige
 uma justificativa, que fica registrada no histórico do turno. A configuração
 fica em **Administração > Turnos**.
+
+Para habilitar os fluxos de impressão, pagamento na mesa, escala por turno e
+fechamento automático, faça backup e execute
+`migracao_fluxos_operacionais_restaurante.sql` depois das migrações de turnos,
+funcionários e taxa de serviço. A migração cria os vínculos funcionário-turno,
+preserva o rateio atual associando os funcionários existentes a todos os turnos
+cadastrados e adiciona snapshots de produção e horários ao abrir o turno.
+
+Em **Cardápio público > Impressão de cozinha e bar**, associe cada categoria a
+cozinha, bar ou sem impressão. O garçom e o caixa podem preparar tickets
+separados; cada setor abre a impressão do navegador para o operador escolher a
+impressora. Após confirmar que imprimiu, os itens deixam de aparecer como
+pendentes. Cancelamentos de itens já impressos geram um ticket de cancelamento.
+
+Em **Administração > Pagamentos**, escolha pagamento somente no caixa, somente
+na mesa ou ambos. O pagamento na mesa é finalizado pelo garçom, mas continua
+exigindo um caixa aberto e é registrado na sessão financeira para conferência.
+O administrador pode finalizar como operador supervisor.
+
+Na edição do funcionário, selecione todos os turnos em que ele trabalha. Novos
+turnos e funcionários começam associados à equipe ativa para preservar o
+comportamento existente; ajuste a escala conforme a operação do restaurante.
+As gorjetas passam a ser distribuídas somente entre os funcionários associados
+ao turno correspondente.
+
+O fechamento automático é opcional e vem desativado. Ative-o em
+**Administração > Turnos** e configure no hPanel uma tarefa Cron para executar
+o script a cada minuto, usando o caminho absoluto do PHP CLI e do arquivo no
+servidor, por exemplo:
+
+```text
+/usr/bin/php /home/USUARIO/domains/DOMINIO/public_html/scripts/fechar-turnos-automaticamente.php
+```
+
+O script só fecha o turno operacional associado a um horário configurado e
+quando não há comandas abertas. Se houver comandas, o turno permanece aberto
+e marcado para fechamento manual, mesmo depois de as comandas serem fechadas.
+O fechamento financeiro do caixa não é automatizado:
+continua exigindo a conferência de valores pelo operador.
 
 Para habilitar as categorias operacionais, faça backup e execute
 `migracao_categoria_funcionarios.sql` depois das migrações do motor de gorjetas,

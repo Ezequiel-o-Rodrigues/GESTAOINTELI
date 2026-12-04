@@ -58,7 +58,7 @@ try {
         $turno = obterTurnoAberto($db, true);
         if ($turno === null) {
             $responseStatus = 409;
-            throw new RuntimeException('Abra um turno de caixa antes de criar comandas com taxa GLOBAL.');
+            throw new RuntimeException('Abra um turno de caixa antes de criar comandas com taxa de serviço por turno.');
         }
     }
 

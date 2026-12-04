@@ -10,6 +10,11 @@
     const activeOrderDetail = document.getElementById('activeOrderDetail');
     const orderItems = document.getElementById('orderItems');
     const orderTotal = document.getElementById('orderTotal');
+    const productionTickets = document.getElementById('productionTickets');
+    const prepareProductionTickets = document.getElementById('prepareProductionTickets');
+    const tablePaymentDialog = document.getElementById('tablePaymentDialog');
+    const tablePaymentForm = document.getElementById('tablePaymentForm');
+    let currentOrderQuote = null;
     const newOrderForm = document.getElementById('newOrderForm');
     const createOrderError = document.getElementById('createOrderError');
     const createOrderDialog = document.getElementById('createOrderDialog');
@@ -110,6 +115,9 @@
 
     function showDashboard() {
         selectedOrder = null;
+        currentOrderQuote = null;
+        productionTickets.hidden = true;
+        productionTickets.replaceChildren();
         ordersDashboard.hidden = false;
         orderDetail.hidden = true;
         renderOrders();
@@ -201,6 +209,21 @@
         orderTotal.textContent = formatCurrency(total);
     }
 
+    function renderOrderData(data) {
+        renderItems(data.itens);
+        currentOrderQuote = {
+            subtotal: Number(data.subtotal || 0),
+            taxaServico: Number(data.taxa_servico || 0),
+            total: Number(data.total_a_pagar || 0)
+        };
+        const subtotal = document.getElementById('tablePaymentSubtotal');
+        const tip = document.getElementById('tablePaymentTip');
+        const total = document.getElementById('tablePaymentTotal');
+        if (subtotal) subtotal.textContent = formatCurrency(currentOrderQuote.subtotal);
+        if (tip) tip.textContent = formatCurrency(currentOrderQuote.taxaServico);
+        if (total) total.textContent = formatCurrency(currentOrderQuote.total);
+    }
+
     function clearQuantityTimer(itemId) {
         const timer = quantityTimers.get(itemId);
         if (timer) window.clearTimeout(timer);
@@ -250,6 +273,9 @@
             selectedOrder = orders.find((item) => Number(item.id) === Number(selectedOrder.id)) || null;
             if (!selectedOrder) {
                 renderItems([]);
+                currentOrderQuote = null;
+                productionTickets.hidden = true;
+                productionTickets.replaceChildren();
                 activeOrderTitle.textContent = 'Comanda finalizada';
                 activeOrderDetail.textContent = 'Selecione outra comanda ou abra um novo atendimento.';
                 ordersDashboard.hidden = false;
@@ -263,7 +289,7 @@
                         `${config.itemsUrl}?comanda_id=${encodeURIComponent(selectedId)}`
                     );
                     if (selectedOrder && Number(selectedOrder.id) === selectedId) {
-                        renderItems(itemsData.itens);
+                        renderOrderData(itemsData);
                     }
                 }
             }
@@ -283,7 +309,9 @@
         const data = await request(`${config.itemsUrl}?comanda_id=${encodeURIComponent(order.id)}`);
         selectedOrder = order;
         updateActiveOrderHeading(order);
-        renderItems(data.itens);
+        renderOrderData(data);
+        productionTickets.hidden = true;
+        productionTickets.replaceChildren();
         showOrderDetail();
         showMessage('', false);
         renderOrders();
@@ -292,8 +320,76 @@
     async function refreshSelectedOrder() {
         if (!selectedOrder) return;
         const data = await request(`${config.itemsUrl}?comanda_id=${encodeURIComponent(selectedOrder.id)}`);
-        renderItems(data.itens);
+        renderOrderData(data);
         await loadOrders();
+    }
+
+    async function prepararTicketsProducao() {
+        if (!selectedOrder) {
+            showMessage('Selecione uma comanda antes de preparar os tickets.', true);
+            return;
+        }
+        const data = await request(
+            `${config.productionTicketsUrl}?comanda_id=${encodeURIComponent(selectedOrder.id)}`
+        );
+        productionTickets.replaceChildren();
+        const setores = Object.entries(data.setores).filter(([, itens]) => itens.length > 0);
+        if (setores.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'waiter-help';
+            empty.textContent = 'Não há itens pendentes de impressão para cozinha ou bar.';
+            productionTickets.appendChild(empty);
+        }
+        setores.forEach(([setor, itens]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'waiter-button waiter-button--secondary';
+            button.textContent = `Imprimir ${setor} (${itens.length} ${itens.length === 1 ? 'item' : 'itens'})`;
+            button.addEventListener('click', () => imprimirTicketProducao(setor, itens, data.comanda));
+            productionTickets.appendChild(button);
+        });
+        productionTickets.hidden = false;
+    }
+
+    function imprimirTicketProducao(setor, itens, comanda) {
+        try {
+            window.producaoImpressao.imprimirSetor(
+                config.productionTicketsUrl,
+                config.csrfToken,
+                comanda,
+                setor,
+                itens,
+                (error) => {
+                    if (error) {
+                        showMessage(error.message, true);
+                        return;
+                    }
+                    showMessage(`Ticket de ${setor} marcado como impresso.`, false);
+                    prepararTicketsProducao().catch((refreshError) => showMessage(refreshError.message, true));
+                }
+            );
+        } catch (error) {
+            showMessage(error.message, true);
+        }
+    }
+
+    async function abrirPagamentoMesa() {
+        if (!selectedOrder || !tablePaymentDialog) return;
+        const errorElement = document.getElementById('tablePaymentError');
+        errorElement.hidden = true;
+        try {
+            const data = await request(`${config.itemsUrl}?comanda_id=${encodeURIComponent(selectedOrder.id)}`);
+            renderOrderData(data);
+            if (data.total_a_pagar <= 0) {
+                throw new Error('Adicione ao menos um item antes de finalizar a comanda.');
+            }
+            document.getElementById('tablePaymentAmount').value = Number(data.total_a_pagar).toFixed(2);
+            tablePaymentDialog.showModal();
+        } catch (error) {
+            errorElement.textContent = error.message;
+            errorElement.hidden = false;
+            tablePaymentDialog.showModal();
+        }
     }
 
     async function addItem(productId) {
@@ -452,6 +548,56 @@
     closeOrders.addEventListener('click', () => setOrdersSidebarOpen(false));
     ordersBackdrop.addEventListener('click', () => setOrdersSidebarOpen(false));
     searchOrders.addEventListener('input', renderOrders);
+    if (prepareProductionTickets) {
+        prepareProductionTickets.addEventListener('click', () =>
+            prepararTicketsProducao().catch((error) => showMessage(error.message, true))
+        );
+    }
+    const openTablePayment = document.getElementById('openTablePayment');
+    if (openTablePayment) openTablePayment.addEventListener('click', abrirPagamentoMesa);
+    if (tablePaymentDialog) {
+        document.getElementById('closeTablePayment').addEventListener('click', () => tablePaymentDialog.close());
+        document.getElementById('cancelTablePayment').addEventListener('click', () => tablePaymentDialog.close());
+        tablePaymentDialog.addEventListener('click', (event) => {
+            if (event.target === tablePaymentDialog) tablePaymentDialog.close();
+        });
+        tablePaymentForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const amount = Number(document.getElementById('tablePaymentAmount').value);
+            if (!selectedOrder || !currentOrderQuote || !Number.isFinite(amount)
+                || Math.round(amount * 100) !== Math.round(currentOrderQuote.total * 100)) {
+                const errorElement = document.getElementById('tablePaymentError');
+                errorElement.textContent = 'O valor recebido precisa ser igual ao total da comanda.';
+                errorElement.hidden = false;
+                return;
+            }
+            const submit = tablePaymentForm.querySelector('[type="submit"]');
+            submit.disabled = true;
+            try {
+                const data = await request(config.finalizeOrderUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        comanda_id: selectedOrder.id,
+                        pagamentos: [{
+                            forma_pagamento: document.getElementById('tablePaymentMethod').value,
+                            valor: amount.toFixed(2)
+                        }],
+                        csrf_token: config.csrfToken
+                    })
+                });
+                tablePaymentDialog.close();
+                showMessage(data.message || 'Pagamento registrado na mesa.', false);
+                await loadOrders();
+            } catch (error) {
+                const errorElement = document.getElementById('tablePaymentError');
+                errorElement.textContent = error.message;
+                errorElement.hidden = false;
+            } finally {
+                submit.disabled = false;
+            }
+        });
+    }
     openCreateOrder.addEventListener('click', () => {
         if (config.usarMapaMesas) {
             showMessage('Selecione uma mesa livre no Mapa de Mesas para abrir uma nova comanda.', true);

@@ -78,7 +78,7 @@ try {
         if ($turno === null) {
             $db->rollBack();
             http_response_code(409);
-            echo json_encode(['success' => false, 'message' => 'Abra um turno de caixa antes de criar comandas com taxa GLOBAL.'], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['success' => false, 'message' => 'Abra um turno de caixa antes de criar comandas com taxa de serviço por turno.'], JSON_UNESCAPED_UNICODE);
             exit;
         }
     }

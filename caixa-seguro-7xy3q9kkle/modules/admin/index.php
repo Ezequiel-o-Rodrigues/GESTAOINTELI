@@ -13,6 +13,7 @@ $adminRoutes = [
     'inicio' => PathConfig::modules('admin/'),
     'usuarios' => PathConfig::modules('admin/usuarios.php'),
     'turnos' => PathConfig::modules('admin/turnos.php'),
+    'pagamentos' => PathConfig::modules('admin/pagamentos.php'),
     'taxa-servico' => PathConfig::modules('admin/taxa-servico.php'),
     'funcionarios' => PathConfig::modules('admin/funcionarios.php'),
     'metas' => PathConfig::modules('admin/metas.php'),
@@ -26,6 +27,7 @@ $adminRedirectUrl = $isRhUser
 $adminPageTitles = [
     'usuarios' => 'Usuários',
     'turnos' => 'Turnos',
+    'pagamentos' => 'Pagamentos',
     'taxa-servico' => 'Taxa de serviço',
     'funcionarios' => 'Funcionários',
     'metas' => 'Metas e pagamentos',
@@ -52,7 +54,31 @@ $hasUsuarioFuncionarioColumn = adminColumnExists($db, 'usuarios', 'funcionario_i
 $hasShiftConfigTable = adminColumnExists($db, 'turnos_configurados', 'id')
     && adminColumnExists($db, 'turnos_caixa', 'turno_configuracao_id')
     && adminColumnExists($db, 'turnos_caixa', 'turno_nome_snapshot')
-    && adminColumnExists($db, 'turnos_caixa', 'abertura_excepcional_justificativa');
+    && adminColumnExists($db, 'turnos_caixa', 'abertura_excepcional_justificativa')
+    && adminColumnExists($db, 'turnos_caixa', 'turno_hora_inicio_snapshot')
+    && adminColumnExists($db, 'turnos_caixa', 'turno_hora_fim_snapshot');
+$hasShiftRosterTable = adminColumnExists($db, 'funcionarios_turnos', 'funcionario_id')
+    && adminColumnExists($db, 'funcionarios_turnos', 'turno_configuracao_id');
+$turnosParaFuncionarios = [];
+if (adminColumnExists($db, 'turnos_configurados', 'id')) {
+    $turnosParaFuncionarios = $db->query('SELECT id, nome FROM turnos_configurados ORDER BY hora_inicio, id')->fetchAll(PDO::FETCH_ASSOC);
+}
+$funcionariosPorTurno = [];
+if ($hasShiftRosterTable) {
+    $stmt = $db->query('SELECT funcionario_id, turno_configuracao_id FROM funcionarios_turnos');
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $vinculoTurno) {
+        $funcionariosPorTurno[(int) $vinculoTurno['funcionario_id']][] = (int) $vinculoTurno['turno_configuracao_id'];
+    }
+}
+$stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'payment_mode'");
+$stmt->execute();
+$paymentMode = $stmt->fetchColumn();
+$paymentMode = is_string($paymentMode) && in_array($paymentMode, ['cashier', 'table', 'both'], true)
+    ? $paymentMode
+    : 'cashier';
+$stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'auto_close_turnos'");
+$stmt->execute();
+$autoCloseShifts = $stmt->fetchColumn() === '1';
 $categoriasFuncionarios = [
     'cozinha' => 'Cozinha',
     'cumim' => 'Cumim',
@@ -85,7 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (in_array($action, [
             'save_user', 'toggle_user', 'delete_user', 'save_tip_settings', 'save_funcionario_usuario',
-            'save_garcom', 'toggle_garcom', 'remove_garcom', 'toggle_mapa_mesas', 'save_turnos_config'
+            'save_garcom', 'toggle_garcom', 'remove_garcom', 'toggle_mapa_mesas', 'save_turnos_config',
+            'save_payment_mode'
         ], true)
             && !hash_equals($_SESSION['csrf_admin_user'], (string) ($_POST['csrf_token'] ?? ''))) {
             throw new Exception('A sessão do formulário expirou. Atualize a página e tente novamente.');
@@ -306,9 +333,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
+        if ($action === 'save_payment_mode') {
+            if ($adminPage !== 'pagamentos') {
+                throw new Exception('A configuração de pagamento só pode ser alterada na tela de pagamentos.');
+            }
+            $mode = (string) ($_POST['payment_mode'] ?? '');
+            if (!in_array($mode, ['cashier', 'table', 'both'], true)) {
+                throw new Exception('Selecione uma modalidade de pagamento válida.');
+            }
+            $stmt = $db->prepare(
+                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
+            );
+            $stmt->execute([
+                'payment_mode',
+                $mode,
+                'Define se o pagamento da comanda ocorre no caixa, na mesa ou em ambos'
+            ]);
+            $_SESSION['sucesso'] = 'Modalidade de pagamento salva.';
+            header('Location: ' . $adminRedirectUrl);
+            exit;
+        }
+
         if ($action === 'save_turnos_config') {
             if (!$hasShiftConfigTable) {
-                throw new Exception('Execute migracao_turnos_operacionais_configuraveis.sql antes de configurar os turnos.');
+                throw new Exception('Execute migracao_turnos_operacionais_configuraveis.sql e migracao_fluxos_operacionais_restaurante.sql antes de configurar os turnos.');
             }
             $turnosEnviados = $_POST['turnos'] ?? null;
             if (!is_array($turnosEnviados)) {
@@ -325,6 +375,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $db->beginTransaction();
             $retainedIds = [];
+            $newShiftIds = [];
             foreach ($turnos as $turno) {
                 if ($turno['id'] === null) {
                     $stmt = $db->prepare(
@@ -332,6 +383,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                     $stmt->execute([$turno['nome'], $turno['hora_inicio'], $turno['hora_fim']]);
                     $retainedIds[] = (int) $db->lastInsertId();
+                    $newShiftIds[] = (int) $db->lastInsertId();
                 } else {
                     $stmt = $db->prepare(
                         'UPDATE turnos_configurados SET nome = ?, hora_inicio = ?, hora_fim = ? WHERE id = ?'
@@ -348,6 +400,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $placeholders = implode(', ', array_fill(0, count($retainedIds), '?'));
             $stmt = $db->prepare("DELETE FROM turnos_configurados WHERE id NOT IN ({$placeholders})");
             $stmt->execute($retainedIds);
+            if ($hasShiftRosterTable) {
+                $stmt = $db->prepare(
+                    'INSERT IGNORE INTO funcionarios_turnos (funcionario_id, turno_configuracao_id)
+                     SELECT id, ? FROM funcionarios WHERE ativo = 1'
+                );
+                foreach ($newShiftIds as $newShiftId) {
+                    $stmt->execute([$newShiftId]);
+                }
+                $stmt = $db->prepare(
+                    "DELETE FROM funcionarios_turnos
+                     WHERE turno_configuracao_id NOT IN ({$placeholders})"
+                );
+                $stmt->execute($retainedIds);
+            }
+            $stmt = $db->prepare(
+                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
+            );
+            $stmt->execute([
+                'auto_close_turnos',
+                isset($_POST['auto_close_turnos']) ? '1' : '0',
+                'Fecha automaticamente o turno operacional no horario configurado quando nao ha comandas abertas'
+            ]);
             $db->commit();
             $_SESSION['sucesso'] = 'Turnos e horários salvos. O Caixa identificará o turno vigente automaticamente.';
             header('Location: ' . $adminRedirectUrl);
@@ -437,6 +513,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $categoria = (string) ($_POST['categoria'] ?? '');
             $salario = trim((string) ($_POST['salario'] ?? ''));
             $ativo = isset($_POST['ativo']) ? 1 : 0;
+            $turnoIds = [];
+            if ($hasShiftRosterTable) {
+                $turnoIdsEnviados = $_POST['turno_ids'] ?? [];
+                if (!is_array($turnoIdsEnviados)) {
+                    throw new Exception('Selecione turnos válidos para o funcionário.');
+                }
+                $turnoIdsExistentes = array_map(
+                    'intval',
+                    $db->query('SELECT id FROM turnos_configurados')->fetchAll(PDO::FETCH_COLUMN)
+                );
+                foreach ($turnoIdsEnviados as $turnoIdRaw) {
+                    $turnoId = filter_var($turnoIdRaw, FILTER_VALIDATE_INT);
+                    if (!$turnoId || !in_array($turnoId, $turnoIdsExistentes, true)) {
+                        throw new Exception('Um dos turnos selecionados não existe mais. Atualize a página.');
+                    }
+                    $turnoIds[$turnoId] = $turnoId;
+                }
+            }
 
             if ($nome === '') throw new Exception('Nome é obrigatório.');
             if ($salario === '' || !is_numeric($salario) || (float) $salario < 0 || (float) $salario > 9999999999.99) {
@@ -498,6 +592,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($garcomId !== false) {
                 $stmt = $db->prepare('UPDATE garcons SET ativo = 0 WHERE funcionario_id = ?');
                 $stmt->execute([$id]);
+            }
+            if ($hasShiftRosterTable) {
+                $stmt = $db->prepare('DELETE FROM funcionarios_turnos WHERE funcionario_id = ?');
+                $stmt->execute([$id]);
+                $stmt = $db->prepare(
+                    'INSERT INTO funcionarios_turnos (funcionario_id, turno_configuracao_id) VALUES (?, ?)'
+                );
+                foreach ($turnoIds as $turnoId) {
+                    $stmt->execute([$id, $turnoId]);
+                }
             }
             $db->commit();
             $_SESSION['sucesso'] = !empty($_POST['id'])
@@ -712,6 +816,13 @@ require_once __DIR__ . '/../../includes/header.php';
                     <p>Defina a quantidade de turnos do restaurante e os horários diários de cada um.</p>
                     <span class="module-card-action">Configurar turnos</span>
                 </a>
+                <a class="module-card module-card--orange" href="<?= htmlspecialchars($adminRoutes['pagamentos'], ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-icon" aria-hidden="true"><i class="bi bi-credit-card"></i></span>
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Pagamentos</h2>
+                    <p>Defina se as comandas serão pagas no caixa, na mesa ou nas duas modalidades.</p>
+                    <span class="module-card-action">Configurar pagamentos</span>
+                </a>
                 <a class="module-card module-card--violet" href="<?= htmlspecialchars($adminRoutes['mapa-mesas'], ENT_QUOTES, 'UTF-8') ?>">
                     <span class="module-card-icon" aria-hidden="true"><i class="bi bi-grid-3x3-gap"></i></span>
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
@@ -732,6 +843,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <p><?= htmlspecialchars([
                     'usuarios' => 'Gerencie as contas e os níveis de acesso do sistema.',
                     'turnos' => 'Defina os nomes e horários dos turnos de funcionamento do restaurante.',
+                    'pagamentos' => 'Defina onde as comandas podem ser pagas.',
                     'taxa-servico' => 'Defina como a taxa de serviço é cobrada e distribuída.',
                     'funcionarios' => 'Gerencie funcionários, salários base e desempenho.',
                     'metas' => 'Acompanhe metas, pagamentos e comissões da equipe.',
@@ -748,6 +860,7 @@ require_once __DIR__ . '/../../includes/header.php';
             ] : [
                 'usuarios' => ['Usuários', 'bi-people'],
                 'turnos' => ['Turnos', 'bi-clock-history'],
+                'pagamentos' => ['Pagamentos', 'bi-credit-card'],
                 'mapa-mesas' => ['Mapeamento de mesas', 'bi-grid-3x3-gap']
             ] as $route => [$label, $icon]): ?>
                 <a class="admin-section-link<?= $adminPage === $route ? ' is-active' : '' ?>"
@@ -982,10 +1095,10 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="card mb-4">
         <div class="card-body">
             <h2 class="h5 card-title"><i class="bi bi-clock-history" aria-hidden="true"></i> Horários dos turnos</h2>
-            <p class="text-muted">Cadastre quantos turnos diários forem necessários. O sistema associa automaticamente o turno vigente quando o operador abre o turno no Caixa. A abertura e o fechamento operacionais continuam manuais.</p>
+            <p class="text-muted">Cadastre quantos turnos diários forem necessários. O sistema associa automaticamente o turno vigente quando o operador abre o turno no Caixa.</p>
             <p class="form-text">É permitido atravessar a meia-noite, por exemplo, das 18:00 às 02:00. Os períodos não podem se sobrepor. Fora dos horários cadastrados, o operador poderá abrir uma exceção com justificativa.</p>
             <?php if (!$hasShiftConfigTable): ?>
-                <p class="alert alert-warning" role="alert">Execute <code>migracao_turnos_operacionais_configuraveis.sql</code> antes de configurar os turnos.</p>
+                <p class="alert alert-warning" role="alert">Execute <code>migracao_turnos_operacionais_configuraveis.sql</code> e <code>migracao_fluxos_operacionais_restaurante.sql</code> antes de configurar os turnos.</p>
             <?php else: ?>
                 <?php
                 try {
@@ -1048,6 +1161,12 @@ require_once __DIR__ . '/../../includes/header.php';
                         <button type="button" class="btn btn-outline-primary" id="adicionar-turno-config"><i class="bi bi-plus-circle" aria-hidden="true"></i> Adicionar turno</button>
                         <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar horários</button>
                     </div>
+                    <hr class="my-4">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="auto_close_turnos" name="auto_close_turnos" value="1" <?= $autoCloseShifts ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="auto_close_turnos">Fechar automaticamente o turno operacional no horário configurado</label>
+                    </div>
+                    <p class="form-text">A automação exige uma tarefa Cron do servidor executada a cada minuto. Se houver comandas abertas, o turno permanece aberto e o fechamento deve ser manual. O fechamento financeiro do caixa continua manual e exige conferência.</p>
                 </form>
                 <script>
                     (function () {
@@ -1076,6 +1195,30 @@ require_once __DIR__ . '/../../includes/header.php';
                     })();
                 </script>
             <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($adminPage === 'pagamentos'): ?>
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h5 card-title"><i class="bi bi-credit-card" aria-hidden="true"></i> Modalidade de pagamento</h2>
+            <p class="text-muted">O pagamento feito na mesa é registrado na sessão financeira do caixa que estiver aberta, preservando a conferência de entradas.</p>
+            <form method="POST" class="row g-3">
+                <input type="hidden" name="action" value="save_payment_mode">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                <div class="col-md-8">
+                    <label for="payment_mode" class="form-label">Onde o cliente pode pagar?</label>
+                    <select class="form-select" id="payment_mode" name="payment_mode" required>
+                        <option value="cashier" <?= $paymentMode === 'cashier' ? 'selected' : '' ?>>Somente no caixa</option>
+                        <option value="table" <?= $paymentMode === 'table' ? 'selected' : '' ?>>Na mesa, pelo garçom</option>
+                        <option value="both" <?= $paymentMode === 'both' ? 'selected' : '' ?>>No caixa ou na mesa</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar modalidade</button>
+                </div>
+            </form>
         </div>
     </div>
     <?php endif; ?>
@@ -1115,6 +1258,9 @@ require_once __DIR__ . '/../../includes/header.php';
         <?php endif; ?>
         <?php if ($hasFuncionarioTable && !$hasFuncionarioSalaryColumn): ?>
             <p class="alert alert-warning" role="alert">Execute `migracao_metas_pagamentos_funcionarios.sql` para habilitar o salário base obrigatório. Os funcionários existentes serão iniciados com R$ 0,00; atualize cada cadastro com o valor correto.</p>
+        <?php endif; ?>
+        <?php if (!$hasShiftRosterTable): ?>
+            <p class="alert alert-warning" role="alert">Execute <code>migracao_fluxos_operacionais_restaurante.sql</code> para habilitar a associação de funcionários aos turnos.</p>
         <?php endif; ?>
         <form method="GET" class="row g-2 align-items-end mb-3">
                 <div class="col-sm-5 col-md-4">
@@ -1213,6 +1359,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                     data-categoria="<?= htmlspecialchars($funcionario['categoria'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-salario="<?= htmlspecialchars((string) $funcionario['salario'], ENT_QUOTES, 'UTF-8') ?>"
                                     data-ativo="<?= (int) $funcionario['ativo'] ?>"
+                                    data-turnos="<?= htmlspecialchars(json_encode($funcionariosPorTurno[(int) $funcionario['id']] ?? []), ENT_QUOTES, 'UTF-8') ?>"
                                     data-bs-toggle="modal"
                                     data-bs-target="#garcomModal"
                                 ><i class="bi bi-pencil" aria-hidden="true"></i> Editar</button>
@@ -1280,6 +1427,17 @@ require_once __DIR__ . '/../../includes/header.php';
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <?php if ($hasShiftRosterTable): ?>
+                    <div class="mb-3">
+                        <label for="funcionario_turnos" class="form-label">Turnos de trabalho</label>
+                        <select class="form-select" id="funcionario_turnos" name="turno_ids[]" multiple size="<?= max(2, min(5, count($turnosParaFuncionarios))) ?>">
+                            <?php foreach ($turnosParaFuncionarios as $turnoOpcao): ?>
+                            <option value="<?= (int) $turnoOpcao['id'] ?>" selected><?= htmlspecialchars($turnoOpcao['nome'], ENT_QUOTES, 'UTF-8') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <div class="form-text">Selecione todos os turnos em que o funcionário trabalha. A comissão/gorjeta só será rateada nos turnos selecionados.</div>
+                    </div>
+                    <?php endif; ?>
                     
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="garcom_ativo" name="ativo" checked>
@@ -1421,7 +1579,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 this.dataset.codigo,
                 this.dataset.categoria,
                 this.dataset.ativo,
-                this.dataset.salario
+                this.dataset.salario,
+                this.dataset.turnos
             );
         });
     });
@@ -1435,9 +1594,11 @@ function novoGarcom() {
     document.getElementById('garcom_ativo').checked = true;
     document.getElementById('funcionario_categoria').value = '';
     document.getElementById('garcom_codigo').required = false;
+    const turnos = document.getElementById('funcionario_turnos');
+    if (turnos) Array.from(turnos.options).forEach((option) => { option.selected = true; });
 }
 
-function editarGarcom(id, nome, email, codigo, categoria, ativo, salario) {
+function editarGarcom(id, nome, email, codigo, categoria, ativo, salario, turnosJson) {
     definirTituloGarcom('Editar funcionário', 'bi-pencil-square');
     document.getElementById('funcionario_id').value = id;
     document.getElementById('garcom_nome').value = nome;
@@ -1447,6 +1608,13 @@ function editarGarcom(id, nome, email, codigo, categoria, ativo, salario) {
     document.getElementById('funcionario_categoria').value = categoria;
     document.getElementById('garcom_ativo').checked = ativo == 1;
     document.getElementById('garcom_codigo').required = categoria === 'garcom';
+    const turnos = document.getElementById('funcionario_turnos');
+    if (turnos) {
+        const turnoIds = JSON.parse(turnosJson || '[]').map(Number);
+        Array.from(turnos.options).forEach((option) => {
+            option.selected = turnoIds.includes(Number(option.value));
+        });
+    }
 }
 
 document.getElementById('funcionario_categoria').addEventListener('change', function () {

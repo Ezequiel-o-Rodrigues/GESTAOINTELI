@@ -21,6 +21,9 @@ try {
     );
     $produtos = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    $stmt = $db->query('SELECT id, nome, setor_producao FROM categorias ORDER BY nome');
+    $categoriasProducao = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
     $stmt = $db->query(
         'SELECT id, produto_id, nome_exibicao, descricao, imagem, imagem_url, ordem
          FROM produto_cards
@@ -46,7 +49,7 @@ try {
 } catch (Throwable $e) {
     error_log('Erro ao carregar gerenciador do cardápio: ' . $e->getMessage());
     http_response_code(503);
-    exit('Não foi possível carregar os produtos do cardápio. Confira a conexão e execute migracao_cardapio_integrado.sql no banco do caixa, se ainda não foi aplicada.');
+    exit('Não foi possível carregar o cardápio. Confira a conexão e execute migracao_cardapio_integrado.sql e migracao_fluxos_operacionais_restaurante.sql no banco do caixa, se ainda não foram aplicadas.');
 }
 
 if (!isset($_SESSION['csrf_produto'])) {
@@ -189,6 +192,43 @@ require_once __DIR__ . '/../../includes/header.php';
                 </select>
             </label>
         </div>
+    </section>
+
+    <section class="filter-panel" aria-labelledby="production-routing-title">
+        <div class="toolbar">
+            <div>
+                <h2 id="production-routing-title">Impressão de cozinha e bar</h2>
+                <p class="muted">Escolha o setor de preparo por categoria. Ao imprimir, o navegador permite selecionar a impressora correspondente.</p>
+            </div>
+        </div>
+        <?php if (!$categoriasProducao): ?>
+            <p class="empty">Cadastre categorias antes de configurar a impressão de produção.</p>
+        <?php else: ?>
+            <form method="POST" action="<?= htmlspecialchars(PathConfig::modules('cardapio/salvar_cardapio.php'), ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="acao" value="salvar_setores_producao">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_cardapio'], ENT_QUOTES, 'UTF-8') ?>">
+                <div class="table-responsive">
+                    <table class="table align-middle">
+                        <thead><tr><th>Categoria</th><th>Imprimir em</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($categoriasProducao as $categoria): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($categoria['nome'], ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <select class="form-select" name="setores_producao[<?= (int) $categoria['id'] ?>]">
+                                        <option value="nenhum" <?= $categoria['setor_producao'] === 'nenhum' ? 'selected' : '' ?>>Não imprimir</option>
+                                        <option value="cozinha" <?= $categoria['setor_producao'] === 'cozinha' ? 'selected' : '' ?>>Cozinha</option>
+                                        <option value="bar" <?= $categoria['setor_producao'] === 'bar' ? 'selected' : '' ?>>Bar</option>
+                                    </select>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <button type="submit"><i class="bi bi-printer" aria-hidden="true"></i> Salvar setores</button>
+            </form>
+        <?php endif; ?>
     </section>
 
     <?php if ($produtos): ?>

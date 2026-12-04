@@ -17,6 +17,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         this.caixaSessaoAberta = false;
         this.previewFechamentoCaixa = false;
         this.turnoForaHorario = false;
+        this.productionOrderId = null;
         
         this.init();
     }
@@ -66,6 +67,8 @@ if (window.CaixaSystemAlreadyLoaded) {
         }
         const transferButton = document.getElementById('btn-transferir-titular');
         if (transferButton) transferButton.addEventListener('click', () => this.abrirTransferenciaTitular());
+        const productionButton = document.getElementById('btn-preparar-producao');
+        if (productionButton) productionButton.addEventListener('click', () => this.prepararTicketsProducao());
         const cancelTransferButton = document.getElementById('cancelarTransferenciaTitular');
         if (cancelTransferButton) cancelTransferButton.addEventListener('click', () => this.fecharTransferenciaTitular());
         const confirmTransferButton = document.getElementById('confirmarTransferenciaTitular');
@@ -152,9 +155,9 @@ if (window.CaixaSystemAlreadyLoaded) {
 
             const turnoAberto = !!data.turno;
             this.turnoForaHorario = !!data.fora_horario;
-            const precisaTurno = (data.taxa_ativa && Number(data.percentual_taxa_equipe) > 0)
-                || (data.taxa_ativa && data.modalidade === 'global' && Number(data.percentual_taxa_garcons) > 0);
-            const podeAbrirTurno = data.modalidade === 'global' || precisaTurno;
+            const precisaTurno = data.taxa_ativa
+                && (Number(data.percentual_taxa_equipe) > 0 || Number(data.percentual_taxa_garcons) > 0);
+            const podeAbrirTurno = precisaTurno;
             panel.hidden = !podeAbrirTurno && !turnoAberto;
             panel.classList.toggle('d-flex', !panel.hidden);
             if (!turnoAberto) {
@@ -176,6 +179,9 @@ if (window.CaixaSystemAlreadyLoaded) {
             const exceptionReason = data.turno.abertura_excepcional_justificativa;
             status.textContent = `Turno ${turnoNome} (#${data.turno.id}) aberto${openedAt ? ` desde ${openedAt}` : ''}.`;
             if (exceptionReason) status.textContent += ` Exceção: ${exceptionReason}.`;
+            if (data.turno.auto_close_bloqueado_em) {
+                status.textContent += ' O fechamento automático foi bloqueado por comandas abertas; feche este turno manualmente.';
+            }
             if (participants) {
                 const waiterNames = (data.participantes || []).map((person) => person.nome_snapshot).filter(Boolean);
                 const teamNames = (data.participantes_equipe || []).map((person) => person.nome_snapshot).filter(Boolean);
@@ -1047,7 +1053,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             this.mostrarToast('Comanda vazia ou não existe comanda aberta', 'warning');
             return;
         }
-        
+
         if (this.carregando) {
             this.mostrarToast('Operação em andamento, aguarde...', 'info');
             return;
@@ -1071,6 +1077,73 @@ if (window.CaixaSystemAlreadyLoaded) {
             this.mostrarToast('Não foi possível preparar o pagamento: ' + error.message, 'error');
         } finally {
             this.carregando = false;
+        }
+    }
+
+    async prepararTicketsProducao() {
+        if (!this.comandaAtual) {
+            this.mostrarToast('Selecione uma comanda antes de preparar os tickets.', 'warning');
+            return;
+        }
+        const panel = document.getElementById('tickets-producao-caixa');
+        if (!panel) {
+            this.mostrarToast('A área de tickets de produção não está disponível.', 'error');
+            return;
+        }
+        const button = document.getElementById('btn-preparar-producao');
+        const orderId = Number(this.comandaAtual.id);
+        if (button) button.disabled = true;
+        try {
+            const response = await fetch(
+                this.apiUrl(`tickets_producao.php?comanda_id=${encodeURIComponent(orderId)}`)
+            );
+            const data = await response.json();
+            if (!response.ok || data.success === false) {
+                throw new Error(data.message || 'Não foi possível carregar os tickets.');
+            }
+            if (!this.comandaAtual || Number(this.comandaAtual.id) !== orderId) return;
+            this.productionOrderId = Number(data.comanda.id);
+            panel.replaceChildren();
+            const setores = Object.entries(data.setores).filter(([, itens]) => itens.length > 0);
+            if (!setores.length) {
+                const empty = document.createElement('span');
+                empty.className = 'text-muted small';
+                empty.textContent = 'Não há itens pendentes de impressão para cozinha ou bar.';
+                panel.appendChild(empty);
+            }
+            setores.forEach(([setor, itens]) => {
+                const printButton = document.createElement('button');
+                printButton.type = 'button';
+                printButton.className = 'btn btn-outline-secondary';
+                printButton.textContent = `Imprimir ${setor} (${itens.length})`;
+                printButton.addEventListener('click', () => {
+                    try {
+                        window.producaoImpressao.imprimirSetor(
+                            this.apiUrl('tickets_producao.php'),
+                            window.appConfig.cashierCsrfToken,
+                            data.comanda,
+                            setor,
+                            itens,
+                            (error) => {
+                                if (error) {
+                                    this.mostrarToast(error.message, 'error');
+                                    return;
+                                }
+                                this.mostrarToast(`Ticket de ${setor} marcado como impresso.`, 'success');
+                                this.prepararTicketsProducao();
+                            }
+                        );
+                    } catch (error) {
+                        this.mostrarToast(error.message, 'error');
+                    }
+                });
+                panel.appendChild(printButton);
+            });
+            panel.hidden = false;
+        } catch (error) {
+            this.mostrarToast(error.message, 'error');
+        } finally {
+            if (button) button.disabled = !this.comandaAtual || this.itensComanda.length === 0;
         }
     }
 
@@ -1349,8 +1422,21 @@ if (window.CaixaSystemAlreadyLoaded) {
     
     atualizarBotaoFinalizar() {
         const btnFinalizar = document.getElementById('btn-finalizar');
+        const btnProducao = document.getElementById('btn-preparar-producao');
+        const ticketsPanel = document.getElementById('tickets-producao-caixa');
+        const hasItems = Boolean(this.comandaAtual && this.itensComanda.length > 0);
         if (btnFinalizar) {
-            btnFinalizar.disabled = !this.comandaAtual || this.itensComanda.length === 0;
+            btnFinalizar.disabled = !hasItems;
+        }
+        if (btnProducao) {
+            btnProducao.disabled = !hasItems;
+        }
+        if (ticketsPanel && (!this.comandaAtual
+            || (this.productionOrderId !== null
+                && this.productionOrderId !== Number(this.comandaAtual.id)))) {
+            ticketsPanel.replaceChildren();
+            ticketsPanel.hidden = true;
+            this.productionOrderId = null;
         }
     }
     

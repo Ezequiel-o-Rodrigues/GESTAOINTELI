@@ -476,6 +476,28 @@ body.waiter-app {
 .waiter-order-total strong { color: #047857; font-size: 1.15rem; }
 .waiter-order-total { align-items: center; font-size: 0.95rem; font-weight: 700; }
 
+.waiter-detail-actions,
+.waiter-production-tickets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0;
+}
+
+.waiter-payment-summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px 14px;
+    padding: 14px;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.waiter-payment-summary strong:last-child {
+    color: #047857;
+    font-size: 1.05rem;
+}
+
 .waiter-product {
     display: flex;
     min-width: 0;

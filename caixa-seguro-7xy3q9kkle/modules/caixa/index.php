@@ -10,6 +10,7 @@ $base_path = rtrim(PathConfig::url(), '/') . '/';
 if (!isset($_SESSION['csrf_cashier'])) {
     $_SESSION['csrf_cashier'] = bin2hex(random_bytes(32));
 }
+$paymentMode = 'cashier';
 
 // INICIALIZAR VARIÁVEIS COM VALORES PADRÃO
 $produtos_por_categoria = [];
@@ -18,6 +19,13 @@ $categorias = [];
 try {
     $database = new Database();
     $db = $database->getConnection();
+    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'payment_mode'");
+    $stmt->execute();
+    $configuredPaymentMode = $stmt->fetchColumn();
+    if (is_string($configuredPaymentMode)
+        && in_array($configuredPaymentMode, ['cashier', 'table', 'both'], true)) {
+        $paymentMode = $configuredPaymentMode;
+    }
 
     // Buscar TODOS os produtos ativos com suas categorias
     $query = "SELECT p.*, c.nome as categoria_nome, c.id as categoria_id 
@@ -666,13 +674,20 @@ try {
             <span class="total-comanda" id="total-comanda">
                 R$ 0,00
             </span>
-            <button class="btn btn-success" onclick="finalizarComanda()" id="btn-finalizar" disabled>
+            <button class="btn btn-success" onclick="finalizarComanda()" id="btn-finalizar" disabled <?= currentUserRole() !== 'admin' && $paymentMode === 'table' ? 'hidden' : '' ?>>
                 <i class="bi bi-check2-circle" aria-hidden="true"></i> Finalizar venda
             </button>
+            <button type="button" class="btn btn-outline-secondary" id="btn-preparar-producao" disabled>
+                <i class="bi bi-printer" aria-hidden="true"></i> Tickets cozinha/bar
+            </button>
+            <?php if (currentUserRole() !== 'admin' && $paymentMode === 'table'): ?>
+            <span class="text-muted small">Esta configuração exige que o garçom receba o pagamento na mesa.</span>
+            <?php endif; ?>
             <button type="button" class="btn btn-outline-primary" id="btn-transferir-titular" hidden>
                 <i class="bi bi-person-up" aria-hidden="true"></i> Titular
             </button>
         </div>
+        <div id="tickets-producao-caixa" class="d-flex flex-wrap gap-2 mt-2" hidden aria-live="polite"></div>
     </div>
     <!-- CONTEÚDO PRINCIPAL - MAIS ESPAÇO PARA PRODUTOS -->
     <div class="conteudo-principal">
@@ -819,6 +834,7 @@ try {
             tipDistributionMode: <?= json_encode($tip_mode_caixa) ?>,
             tipTeamRate: <?= json_encode($tip_rate_equipe_caixa) ?>,
             tipEnabled: <?= $tip_enabled_caixa ? 'true' : 'false' ?>,
+            paymentMode: <?= json_encode($paymentMode) ?>,
             cashierCsrfToken: <?= json_encode($_SESSION['csrf_cashier']) ?>
         }, window.appConfig || {});
     </script>   
@@ -1181,6 +1197,7 @@ try {
 
     <!-- Script de impressão -->
 <script src="<?= htmlspecialchars(PathConfig::modules('caixa/impressao-service.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(PathConfig::modules('caixa/producao-impressao.js'), ENT_QUOTES, 'UTF-8') ?>?v=<?= filemtime(__DIR__ . '/producao-impressao.js') ?>"></script>
 
 <script>
 // Teste de compatibilidade Web USB

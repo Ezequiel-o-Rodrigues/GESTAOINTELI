@@ -39,12 +39,8 @@ function obterConfiguracaoTaxaServico(PDO $db): array
 
 function taxaServicoExigeTurno(array $config): bool
 {
-    if (!$config['enabled']) {
-        return false;
-    }
-
-    return $config['team_rate_percent'] > 0
-        || ($config['mode'] === 'global' && $config['waiter_rate_percent'] > 0);
+    return $config['enabled']
+        && ($config['waiter_rate_percent'] > 0 || $config['team_rate_percent'] > 0);
 }
 
 function buscarUsuarioAuditoria(PDO $db, int $usuarioId): array
@@ -69,7 +65,11 @@ function usuarioGeraTaxaServico(string $perfil, bool $caixaAdminHabilitado): boo
     return $caixaAdminHabilitado || !in_array($perfil, ['caixa', 'admin'], true);
 }
 
-function obterFuncionariosElegiveisTaxa(PDO $db, ?string $categoria = null): array
+function obterFuncionariosElegiveisTaxa(
+    PDO $db,
+    ?string $categoria = null,
+    ?int $turnoConfiguracaoId = null
+): array
 {
     if ($categoria !== null && $categoria !== 'garcom') {
         throw new InvalidArgumentException('Categoria de funcionário inválida.');
@@ -78,6 +78,12 @@ function obterFuncionariosElegiveisTaxa(PDO $db, ?string $categoria = null): arr
     $where = $categoria === 'garcom'
         ? "f.categoria = 'garcom' AND u.id IS NOT NULL AND u.perfil = 'garcom'"
         : "f.categoria <> 'garcom'";
+    $turnoJoin = $turnoConfiguracaoId === null
+        ? ''
+        : ' AND EXISTS (
+              SELECT 1 FROM funcionarios_turnos ft
+              WHERE ft.funcionario_id = f.id AND ft.turno_configuracao_id = :turno_configuracao_id
+          )';
     $stmt = $db->prepare(
         'SELECT f.id AS funcionario_id, f.nome AS funcionario_nome, f.categoria,
                 u.id AS usuario_id, u.nome AS usuario_nome, u.perfil
@@ -85,10 +91,14 @@ function obterFuncionariosElegiveisTaxa(PDO $db, ?string $categoria = null): arr
          LEFT JOIN usuarios u ON u.funcionario_id = f.id AND u.ativo = 1
          LEFT JOIN garcons g ON g.funcionario_id = f.id AND g.ativo = 1
          WHERE f.ativo = 1 AND ' . $where . '
-           AND (:categoria <> \'garcom\' OR g.id IS NOT NULL)
+           AND (:categoria <> \'garcom\' OR g.id IS NOT NULL)' . $turnoJoin . '
          ORDER BY f.id'
     );
-    $stmt->execute(['categoria' => $categoria ?? 'equipe']);
+    $params = ['categoria' => $categoria ?? 'equipe'];
+    if ($turnoConfiguracaoId !== null) {
+        $params['turno_configuracao_id'] = $turnoConfiguracaoId;
+    }
+    $stmt->execute($params);
     $funcionarios = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $funcionario) {
         $usuarioId = $funcionario['usuario_id'] === null ? null : (int) $funcionario['usuario_id'];
@@ -107,6 +117,18 @@ function obterFuncionariosElegiveisTaxa(PDO $db, ?string $categoria = null): arr
         ];
     }
     return $funcionarios;
+}
+
+function obterTurnoConfiguracaoId(PDO $db, ?int $turnoId): ?int
+{
+    if ($turnoId === null) {
+        return null;
+    }
+
+    $stmt = $db->prepare('SELECT turno_configuracao_id FROM turnos_caixa WHERE id = ?');
+    $stmt->execute([$turnoId]);
+    $configuracaoId = $stmt->fetchColumn();
+    return $configuracaoId === false || $configuracaoId === null ? null : (int) $configuracaoId;
 }
 
 function obterBaseElegivelItens(
@@ -249,10 +271,49 @@ function calcularTaxaServicoComanda(
         ];
     }
 
+    $turnoIdComanda = $comanda['turno_caixa_id'] === null
+        ? null
+        : (int) $comanda['turno_caixa_id'];
+    if ($turnoIdComanda === null && $associarTurno && taxaServicoExigeTurno($config)) {
+        $stmt = $db->prepare('SELECT turno_caixa_id FROM turno_caixa_atual WHERE id = 1 FOR UPDATE');
+        $stmt->execute();
+        $turnoAtualId = $stmt->fetchColumn();
+        if ($turnoAtualId === false || $turnoAtualId === null) {
+            throw new DomainException('Abra um turno de caixa antes de finalizar uma comanda com taxa de serviço.');
+        }
+        $turnoIdComanda = (int) $turnoAtualId;
+        $stmt = $db->prepare("UPDATE comandas SET turno_caixa_id = ? WHERE id = ? AND status = 'aberta'");
+        $stmt->execute([$turnoIdComanda, $comandaId]);
+        $comanda['turno_caixa_id'] = $turnoIdComanda;
+    }
+    $turnoConfiguracaoId = obterTurnoConfiguracaoId($db, $turnoIdComanda);
     $garconsElegiveis = $garconsElegiveisPrecarregados
         ?? ($config['waiter_rate_percent'] > 0 && $config['mode'] !== 'global'
-            ? obterFuncionariosElegiveisTaxa($db, 'garcom')
+            ? obterFuncionariosElegiveisTaxa($db, 'garcom', $turnoConfiguracaoId)
             : []);
+    if ($garconsElegiveisPrecarregados === null && $turnoIdComanda !== null
+        && $config['waiter_rate_percent'] > 0 && $config['mode'] !== 'global') {
+        $stmt = $db->prepare(
+            'SELECT funcionario_id, usuario_id, nome_snapshot, perfil_snapshot, categoria_snapshot
+             FROM turnos_caixa_participantes
+             WHERE turno_caixa_id = ?'
+        );
+        $stmt->execute([$turnoIdComanda]);
+        $participantesTurno = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($participantesTurno) {
+            $garconsElegiveis = [];
+            foreach ($participantesTurno as $participanteTurno) {
+                $usuarioId = (int) $participanteTurno['usuario_id'];
+                $garconsElegiveis[$usuarioId] = [
+                    'funcionario_id' => (int) $participanteTurno['funcionario_id'],
+                    'usuario_id' => $usuarioId,
+                    'nome' => (string) $participanteTurno['nome_snapshot'],
+                    'perfil' => (string) $participanteTurno['perfil_snapshot'],
+                    'categoria' => (string) $participanteTurno['categoria_snapshot']
+                ];
+            }
+        }
+    }
     $itens = obterBaseElegivelItens(
         $db,
         $comandaId,

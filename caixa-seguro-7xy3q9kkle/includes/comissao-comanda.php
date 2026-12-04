@@ -46,12 +46,15 @@ function inserirItemComissao(
         'INSERT INTO itens_comanda
             (comanda_id, produto_id, quantidade, preco_unitario, subtotal, garcom_usuario_id,
              garcom_nome, comissao_percentual, comissao_valor, usuario_lancamento_id,
-             usuario_lancamento_nome_snapshot, usuario_lancamento_perfil_snapshot)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+             usuario_lancamento_nome_snapshot, usuario_lancamento_perfil_snapshot,
+             setor_producao_snapshot)
+         SELECT ?, p.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, c.setor_producao
+         FROM produtos p
+         JOIN categorias c ON c.id = p.categoria_id
+         WHERE p.id = ?'
     );
     $stmt->execute([
         $comandaId,
-        $produtoId,
         $quantidade,
         $precoUnitario,
         $subtotal,
@@ -61,8 +64,12 @@ function inserirItemComissao(
         $comissao,
         $usuarioLancamentoId,
         $usuarioLancamentoNome,
-        $usuarioLancamentoPerfil
+        $usuarioLancamentoPerfil,
+        $produtoId
     ]);
+    if ($stmt->rowCount() !== 1) {
+        throw new RuntimeException('Não foi possível registrar o setor de produção do produto.');
+    }
 }
 
 function atualizarTotalComanda(PDO $db, int $comandaId): void

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/api-auth.php';
 require_once __DIR__ . '/../includes/garcom-comanda.php';
+require_once __DIR__ . '/../includes/taxa-servico.php';
 require_once __DIR__ . '/../config/database.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -39,7 +40,30 @@ try {
              ORDER BY ic.id'
         );
         $stmt->execute([(int) $comandaId]);
-        echo json_encode(['success' => true, 'itens' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+        $itens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt = $db->prepare(
+            "SELECT COALESCE(SUM(subtotal), 0)
+             FROM (
+                 SELECT subtotal FROM itens_comanda
+                 WHERE comanda_id = ? AND cancelado_em IS NULL
+                 UNION ALL
+                 SELECT subtotal FROM itens_livres WHERE comanda_id = ?
+             ) totais"
+        );
+        $stmt->execute([(int) $comandaId, (int) $comandaId]);
+        $subtotal = round((float) $stmt->fetchColumn(), 2);
+        $calculoTaxa = calcularTaxaServicoComanda(
+            $db,
+            (int) $comandaId,
+            obterConfiguracaoTaxaServico($db)
+        );
+        echo json_encode([
+            'success' => true,
+            'itens' => $itens,
+            'subtotal' => $subtotal,
+            'taxa_servico' => $calculoTaxa['taxa'],
+            'total_a_pagar' => round($subtotal + $calculoTaxa['taxa'], 2)
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

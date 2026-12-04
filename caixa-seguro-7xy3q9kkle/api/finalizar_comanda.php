@@ -64,6 +64,20 @@ try {
     // Conectar ao banco
     $database = new Database();
     $db = $database->getConnection();
+    $stmt = $db->prepare("SELECT valor FROM configuracoes_sistema WHERE chave = 'payment_mode'");
+    $stmt->execute();
+    $paymentMode = $stmt->fetchColumn();
+    $paymentMode = is_string($paymentMode) ? $paymentMode : 'cashier';
+    if (!in_array($paymentMode, ['cashier', 'table', 'both'], true)) {
+        throw new RuntimeException('A configuração da modalidade de pagamento é inválida.');
+    }
+    $role = currentUserRole();
+    if ($role !== 'admin'
+        && (($role === 'garcom' && !in_array($paymentMode, ['table', 'both'], true))
+            || ($role === 'caixa' && !in_array($paymentMode, ['cashier', 'both'], true)))) {
+        http_response_code(403);
+        throw new DomainException('A modalidade de pagamento não permite finalizar esta comanda por este perfil.');
+    }
 
     // Rodar transação: calcular total, atualizar comanda, registrar movimentação e baixar estoque
     $db->beginTransaction();
