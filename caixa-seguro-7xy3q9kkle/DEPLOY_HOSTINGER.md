@@ -144,10 +144,11 @@ funcionários e taxa de serviço. A migração cria os vínculos funcionário-tu
 preserva o rateio atual associando os funcionários existentes a todos os turnos
 cadastrados e adiciona snapshots de produção e horários ao abrir o turno.
 
-Em **Cardápio público > Impressão de cozinha e bar**, associe cada categoria a
-cozinha, bar ou sem impressão. O garçom e o caixa podem preparar tickets
-separados; cada setor abre a impressão do navegador para o operador escolher a
-impressora. Após confirmar que imprimiu, os itens deixam de aparecer como
+Em **Administração > Impressoras**, crie os destinos que o negócio utiliza e
+associe cada categoria a um destino ou a "Não imprimir". A impressão é opcional:
+sem destinos, nenhum ticket de produção é gerado. Caixa e Garçom abrem a janela
+padrão do navegador, onde o operador escolhe uma impressora já disponível no
+computador. Após confirmar que imprimiu, os itens deixam de aparecer como
 pendentes. Cancelamentos de itens já impressos geram um ticket de cancelamento.
 
 Em **Administração > Pagamentos**, escolha pagamento somente no caixa, somente
@@ -263,12 +264,12 @@ Para usar imagens por URL em produtos ou subcategorias, execute novamente a vers
 
 Para cadastrar custo unitário opcional e habilitar a estimativa de margem bruta, faça backup e execute `migracao_custo_produto.sql` no banco do sistema de caixa. Produtos existentes permanecem com custo vazio; o preenchimento não é obrigatório. A matriz calcula margem e classificação somente para produtos com custo informado e aplica o custo atual do cadastro também a períodos históricos. O cálculo não representa lucro líquido e não inclui impostos, taxas, mão de obra ou ficha técnica.
 
-## Impressoras de produção
+## Impressão de pedidos
 
-Para habilitar destinos de impressão de cozinha e bar, faça backup e execute
-`migracao_impressoras_rede.sql` no banco da aplicação. Depois, configure os IPs
-em **Administração > Impressoras** e instale a ponte local seguindo
-[INSTALACAO_PONTE_IMPRESSAO.md](./INSTALACAO_PONTE_IMPRESSAO.md). A impressão
-direta exige uma impressora de rede compatível com TCP RAW/ESC-POS; enquanto a
-ponte estiver offline, Caixa e Garçom continuam oferecendo a impressão manual
-do navegador.
+Para habilitar destinos opcionais e configurar para onde cada categoria envia
+seus tickets, faça backup e execute `migracao_impressoras_rede.sql` no banco da
+aplicação, após `migracao_fluxos_operacionais_restaurante.sql`. Em seguida, acesse **Administração > Impressoras** para criar os
+destinos que o negócio utiliza e distribuir as categorias. Sem destinos
+cadastrados, a impressão de produção permanece desativada. Nesta versão, os
+tickets usam a janela padrão do navegador, sem serviço de impressão local; a
+impressora precisa estar disponível no computador ou navegador utilizado.

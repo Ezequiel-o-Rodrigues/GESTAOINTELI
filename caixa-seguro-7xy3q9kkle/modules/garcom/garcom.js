@@ -333,74 +333,40 @@
             `${config.productionTicketsUrl}?comanda_id=${encodeURIComponent(selectedOrder.id)}`
         );
         productionTickets.replaceChildren();
-        const setores = Object.entries(data.setores).filter(([, itens]) => itens.length > 0);
-        if (setores.length === 0) {
+        const destinos = data.destinos.filter((destino) => destino.itens.length > 0);
+        if (destinos.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'waiter-help';
-            empty.textContent = 'Não há itens pendentes de impressão para cozinha ou bar.';
+            empty.textContent = 'Não há itens pendentes de impressão. Confira a distribuição das categorias em Administração > Impressoras.';
             productionTickets.appendChild(empty);
         }
-        setores.forEach(([setor, itens]) => {
+        destinos.forEach((destino) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'waiter-button waiter-button--secondary';
-            const destinoConfigurado = data.impressoras && data.impressoras[setor];
-            const impressora = data.ponte_online ? destinoConfigurado : null;
-            button.textContent = impressora
-                ? `Enviar para ${impressora} (${itens.length} ${itens.length === 1 ? 'item' : 'itens'})`
-                : `Imprimir ${setor}${destinoConfigurado ? ' (ponte offline)' : ''} (${itens.length} ${itens.length === 1 ? 'item' : 'itens'})`;
-            let manualButton = null;
+            button.textContent = `Imprimir ${destino.nome} (${destino.itens.length} ${destino.itens.length === 1 ? 'item' : 'itens'})`;
             button.addEventListener('click', () => {
-                if (!impressora) {
-                    imprimirTicketProducao(setor, itens, data.comanda);
-                    return;
-                }
-                button.disabled = true;
-                if (manualButton) manualButton.disabled = true;
-                window.producaoImpressao.enfileirarSetor(
-                    config.productionTicketsUrl,
-                    config.csrfToken,
-                    data.comanda,
-                    setor,
-                    itens
-                ).then(() => {
-                    showMessage(`Ticket enviado para a fila de ${impressora}.`, false);
-                    prepararTicketsProducao().catch((error) => showMessage(error.message, true));
-                }).catch((error) => {
-                    showMessage(error.message, true);
-                    prepararTicketsProducao().catch((refreshError) => showMessage(refreshError.message, true));
-                }).finally(() => {
-                    button.disabled = false;
-                    if (manualButton) manualButton.disabled = false;
-                });
+                imprimirTicketProducao(destino, destino.itens, data.comanda);
             });
             productionTickets.appendChild(button);
-            if (impressora) {
-                manualButton = document.createElement('button');
-                manualButton.type = 'button';
-                manualButton.className = 'waiter-button waiter-button--secondary';
-                manualButton.textContent = 'Imprimir pelo navegador';
-                manualButton.addEventListener('click', () => imprimirTicketProducao(setor, itens, data.comanda));
-                productionTickets.appendChild(manualButton);
-            }
         });
         productionTickets.hidden = false;
     }
 
-    function imprimirTicketProducao(setor, itens, comanda) {
+    function imprimirTicketProducao(destino, itens, comanda) {
         try {
-            window.producaoImpressao.imprimirSetor(
+            window.producaoImpressao.imprimirDestino(
                 config.productionTicketsUrl,
                 config.csrfToken,
                 comanda,
-                setor,
+                destino,
                 itens,
                 (error) => {
                     if (error) {
                         showMessage(error.message, true);
                         return;
                     }
-                    showMessage(`Ticket de ${setor} marcado como impresso.`, false);
+                    showMessage(`Ticket de ${destino.nome} marcado como impresso.`, false);
                     prepararTicketsProducao().catch((refreshError) => showMessage(refreshError.message, true));
                 }
             );

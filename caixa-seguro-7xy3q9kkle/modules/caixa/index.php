@@ -678,7 +678,7 @@ try {
                 <i class="bi bi-check2-circle" aria-hidden="true"></i> Finalizar venda
             </button>
             <button type="button" class="btn btn-outline-secondary" id="btn-preparar-producao" disabled>
-                <i class="bi bi-printer" aria-hidden="true"></i> Tickets cozinha/bar
+                <i class="bi bi-printer" aria-hidden="true"></i> Tickets de produção
             </button>
             <?php if (currentUserRole() !== 'admin' && $paymentMode === 'table'): ?>
             <span class="text-muted small">Esta configuração exige que o garçom receba o pagamento na mesa.</span>

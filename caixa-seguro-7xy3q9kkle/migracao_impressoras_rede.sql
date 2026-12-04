@@ -1,41 +1,59 @@
-CREATE TABLE IF NOT EXISTS `impressoras_producao` (
+CREATE TABLE IF NOT EXISTS `destinos_impressao` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `setor` VARCHAR(12) NOT NULL,
   `nome` VARCHAR(80) NOT NULL,
-  `endereco_ip` VARCHAR(45) NOT NULL,
-  `porta` SMALLINT UNSIGNED NOT NULL DEFAULT 9100,
   `ativo` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_impressoras_producao_setor` (`setor`)
+  UNIQUE KEY `uq_destinos_impressao_nome` (`nome`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS `impressao_jobs` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `comanda_id` INT(11) NOT NULL,
-  `setor` VARCHAR(12) NOT NULL,
-  `tipo` VARCHAR(16) NOT NULL,
-  `status` VARCHAR(16) NOT NULL DEFAULT 'pending',
-  `erro` VARCHAR(500) DEFAULT NULL,
-  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `claimed_at` DATETIME DEFAULT NULL,
-  `processed_at` DATETIME DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `idx_impressao_jobs_queue` (`status`, `created_at`),
-  KEY `idx_impressao_jobs_comanda` (`comanda_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'categorias'
+     AND COLUMN_NAME = 'destino_impressao_id') = 0,
+  'ALTER TABLE `categorias` ADD COLUMN `destino_impressao_id` INT UNSIGNED NULL DEFAULT NULL',
+  'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
 
-CREATE TABLE IF NOT EXISTS `impressao_job_itens` (
-  `job_id` BIGINT UNSIGNED NOT NULL,
-  `item_id` INT(11) NOT NULL,
-  `tipo` VARCHAR(16) NOT NULL,
-  PRIMARY KEY (`job_id`, `item_id`, `tipo`),
-  KEY `idx_impressao_job_itens_item_tipo` (`item_id`, `tipo`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @migration_sql = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'itens_comanda'
+     AND COLUMN_NAME = 'destino_impressao_snapshot') = 0,
+  'ALTER TABLE `itens_comanda` ADD COLUMN `destino_impressao_snapshot` INT UNSIGNED NULL DEFAULT NULL',
+  'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+INSERT INTO `destinos_impressao` (`nome`)
+SELECT legado.`nome`
+FROM (
+  SELECT 'Cozinha' AS `nome`
+  WHERE EXISTS (SELECT 1 FROM `categorias` WHERE `setor_producao` = 'cozinha')
+  UNION ALL
+  SELECT 'Bar' AS `nome`
+  WHERE EXISTS (SELECT 1 FROM `categorias` WHERE `setor_producao` = 'bar')
+) legado
+WHERE NOT EXISTS (SELECT 1 FROM `destinos_impressao`);
 
 INSERT INTO `configuracoes_sistema` (`chave`, `valor`, `descricao`)
-SELECT 'printer_agent_last_seen_at', '', 'Última atividade da ponte local de impressão'
-WHERE NOT EXISTS (
-  SELECT 1 FROM `configuracoes_sistema` WHERE `chave` = 'printer_agent_last_seen_at'
+VALUES ('printer_routes_migration_v1', '0', 'Controle da conversão dos setores antigos para destinos de impressão')
+ON DUPLICATE KEY UPDATE `chave` = VALUES(`chave`);
+
+SET @migration_sql = IF(
+  (SELECT `valor` FROM `configuracoes_sistema` WHERE `chave` = 'printer_routes_migration_v1') = '0',
+  'UPDATE `categorias` SET `destino_impressao_id` = (SELECT `id` FROM `destinos_impressao` WHERE `nome` = CASE `categorias`.`setor_producao` WHEN ''cozinha'' THEN ''Cozinha'' WHEN ''bar'' THEN ''Bar'' END LIMIT 1) WHERE `destino_impressao_id` IS NULL AND `setor_producao` IN (''cozinha'', ''bar'')',
+  'SELECT 1'
 );
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+UPDATE `configuracoes_sistema`
+SET `valor` = '1'
+WHERE `chave` = 'printer_routes_migration_v1' AND `valor` = '0';

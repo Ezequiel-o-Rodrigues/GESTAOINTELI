@@ -7,115 +7,140 @@ if (!isset($_SESSION['csrf_admin_user'])) {
     $_SESSION['csrf_admin_user'] = bin2hex(random_bytes(32));
 }
 
-$destinos = [
-    'cozinha' => 'Cozinha',
-    'bar' => 'Bar'
-];
 $erro = '';
 $sucesso = $_SESSION['impressoras_sucesso'] ?? '';
 unset($_SESSION['impressoras_sucesso']);
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    try {
-        $csrfToken = $_POST['csrf_token'] ?? '';
-        if (!is_string($csrfToken) || !hash_equals($_SESSION['csrf_admin_user'], $csrfToken)) {
-            throw new RuntimeException('A sessão expirou. Atualize a página e tente novamente.');
-        }
-
-        $database = new Database();
-        $db = $database->getConnection();
-        $action = $_POST['action'] ?? '';
-
-        if ($action === 'save_printer') {
-            $sector = $_POST['setor'] ?? '';
-            $name = trim((string) ($_POST['nome'] ?? ''));
-            $ip = trim((string) ($_POST['endereco_ip'] ?? ''));
-            $port = filter_var($_POST['porta'] ?? null, FILTER_VALIDATE_INT);
-            if (!isset($destinos[$sector]) || $name === '' || strlen($name) > 80
-                || filter_var($ip, FILTER_VALIDATE_IP) === false
-                || $port === false || $port < 1 || $port > 65535) {
-                throw new RuntimeException('Informe um nome, um IP válido e uma porta entre 1 e 65535.');
-            }
-
-            $stmt = $db->prepare(
-                'INSERT INTO impressoras_producao (setor, nome, endereco_ip, porta, ativo)
-                 VALUES (?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE nome = VALUES(nome), endereco_ip = VALUES(endereco_ip),
-                    porta = VALUES(porta), ativo = VALUES(ativo)'
-            );
-            $stmt->execute([$sector, $name, $ip, $port, isset($_POST['ativo']) ? 1 : 0]);
-            $sucesso = 'Destino de impressão salvo.';
-        } elseif ($action === 'rotate_agent_token') {
-            $token = bin2hex(random_bytes(32));
-            $tokenHash = hash('sha256', $token);
-            $stmt = $db->prepare(
-                'UPDATE configuracoes_sistema SET valor = ?, descricao = ?
-                 WHERE chave = ?'
-            );
-            $stmt->execute([$tokenHash, 'Hash de autenticação da ponte local de impressão', 'printer_agent_token_hash']);
-            if ($stmt->rowCount() === 0) {
-                $stmt = $db->prepare('SELECT id FROM configuracoes_sistema WHERE chave = ? LIMIT 1');
-                $stmt->execute(['printer_agent_token_hash']);
-                if (!$stmt->fetchColumn()) {
-                    $stmt = $db->prepare(
-                        'INSERT INTO configuracoes_sistema (chave, valor, descricao)
-                         VALUES (?, ?, ?)'
-                    );
-                    $stmt->execute([
-                        'printer_agent_token_hash',
-                        $tokenHash,
-                        'Hash de autenticação da ponte local de impressão'
-                    ]);
-                }
-            }
-            $_SESSION['printer_agent_token_once'] = $token;
-            $sucesso = 'Token gerado. Copie-o agora para a configuração da ponte local.';
-        } else {
-            throw new RuntimeException('Ação inválida.');
-        }
-        $_SESSION['impressoras_sucesso'] = $sucesso;
-        header('Location: ' . PathConfig::modules('admin/impressoras.php'));
-        exit;
-    } catch (Throwable $exception) {
-        error_log('Erro ao salvar destinos de impressão: ' . $exception->getMessage());
-        $erro = $exception instanceof PDOException
-            ? 'Não foi possível salvar. Verifique a migração de impressoras e tente novamente.'
-            : $exception->getMessage();
-    }
-}
-
 try {
-    $database = $database ?? new Database();
-    $db = $db ?? $database->getConnection();
-    $stmt = $db->query('SELECT setor, nome, endereco_ip, porta, ativo FROM impressoras_producao');
-    $impressoras = [];
-    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $printer) {
-        $impressoras[$printer['setor']] = $printer;
+    $database = new Database();
+    $db = $database->getConnection();
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        try {
+            $csrfToken = $_POST['csrf_token'] ?? '';
+            if (!is_string($csrfToken) || !hash_equals($_SESSION['csrf_admin_user'], $csrfToken)) {
+                throw new RuntimeException('A sessão expirou. Atualize a página e tente novamente.');
+            }
+
+            $action = $_POST['action'] ?? '';
+            if ($action === 'create_destination') {
+                $nameRaw = $_POST['nome'] ?? null;
+                if (!is_string($nameRaw)) {
+                    throw new RuntimeException('Informe um nome válido para o destino.');
+                }
+                $name = trim($nameRaw);
+                if ($name === '' || strlen($name) > 80) {
+                    throw new RuntimeException('Informe um nome com até 80 caracteres para o destino.');
+                }
+                $stmt = $db->prepare('INSERT INTO destinos_impressao (nome) VALUES (?)');
+                $stmt->execute([$name]);
+                $_SESSION['impressoras_sucesso'] = 'Destino de impressão criado.';
+            } elseif ($action === 'save_destination') {
+                $destinationId = filter_var($_POST['destino_id'] ?? null, FILTER_VALIDATE_INT);
+                $nameRaw = $_POST['nome'] ?? null;
+                if (!is_string($nameRaw)) {
+                    throw new RuntimeException('Informe um nome válido para o destino.');
+                }
+                $name = trim($nameRaw);
+                $active = isset($_POST['ativo']) ? 1 : 0;
+                if (!$destinationId || $destinationId < 1 || $name === '' || strlen($name) > 80) {
+                    throw new RuntimeException('Confira o nome do destino e tente novamente.');
+                }
+                $db->beginTransaction();
+                $stmt = $db->prepare(
+                    'UPDATE destinos_impressao SET nome = ?, ativo = ? WHERE id = ?'
+                );
+                $stmt->execute([$name, $active, $destinationId]);
+                if ($stmt->rowCount() === 0) {
+                    $stmt = $db->prepare('SELECT id FROM destinos_impressao WHERE id = ?');
+                    $stmt->execute([$destinationId]);
+                    if (!$stmt->fetchColumn()) {
+                        throw new RuntimeException('O destino selecionado não foi encontrado.');
+                    }
+                }
+                if ($active === 0) {
+                    $stmt = $db->prepare(
+                        'UPDATE categorias SET destino_impressao_id = NULL WHERE destino_impressao_id = ?'
+                    );
+                    $stmt->execute([$destinationId]);
+                }
+                $db->commit();
+                $_SESSION['impressoras_sucesso'] = 'Destino atualizado.';
+            } elseif ($action === 'save_routes') {
+                $routes = $_POST['destinos_categoria'] ?? [];
+                if (!is_array($routes)) {
+                    throw new RuntimeException('A distribuição por categoria é inválida.');
+                }
+
+                $stmt = $db->query('SELECT id FROM categorias');
+                $categoryIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+                if (count($routes) !== count($categoryIds)) {
+                    throw new RuntimeException('As categorias foram alteradas. Atualize a página e tente novamente.');
+                }
+                $stmt = $db->query('SELECT id FROM destinos_impressao WHERE ativo = 1');
+                $activeDestinationIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
+                $db->beginTransaction();
+                $stmt = $db->prepare('UPDATE categorias SET destino_impressao_id = ? WHERE id = ?');
+                foreach ($routes as $categoryIdRaw => $destinationIdRaw) {
+                    $categoryId = filter_var($categoryIdRaw, FILTER_VALIDATE_INT);
+                    $destinationId = $destinationIdRaw === ''
+                        ? null
+                        : filter_var($destinationIdRaw, FILTER_VALIDATE_INT);
+                    if (!$categoryId || !in_array($categoryId, $categoryIds, true)
+                        || ($destinationId !== null
+                            && ($destinationId === false || !in_array($destinationId, $activeDestinationIds, true)))) {
+                        throw new RuntimeException('Uma categoria ou destino selecionado é inválido.');
+                    }
+                    $stmt->execute([$destinationId, $categoryId]);
+                }
+                $db->commit();
+                $_SESSION['impressoras_sucesso'] = 'Distribuição das categorias salva.';
+            } else {
+                throw new RuntimeException('Ação inválida.');
+            }
+
+            header('Location: ' . PathConfig::modules('admin/impressoras.php'));
+            exit;
+        } catch (Throwable $exception) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log('Erro ao salvar destinos de impressão: ' . $exception->getMessage());
+            if ($exception instanceof PDOException && $exception->getCode() === '23000') {
+                $erro = 'Já existe um destino com esse nome. Escolha um nome diferente.';
+            } elseif ($exception instanceof PDOException) {
+                $erro = 'Não foi possível salvar. Verifique a migração de impressoras e tente novamente.';
+            } else {
+                $erro = $exception->getMessage();
+            }
+        }
     }
-    $stmt = $db->prepare('SELECT valor FROM configuracoes_sistema WHERE chave = ? LIMIT 1');
-    $stmt->execute(['printer_agent_token_hash']);
-    $tokenConfigured = is_string($stmt->fetchColumn());
-    $stmt = $db->prepare(
-        "SELECT CASE
-            WHEN valor <> '' AND STR_TO_DATE(valor, '%Y-%m-%d %H:%i:%s') >= DATE_SUB(NOW(), INTERVAL 20 SECOND)
-            THEN 1 ELSE 0
-         END
-         FROM configuracoes_sistema
-         WHERE chave = ?
-         LIMIT 1"
+
+    $destinationsStatement = $db->query(
+        'SELECT id, nome, ativo FROM destinos_impressao ORDER BY ativo DESC, nome'
     );
-    $stmt->execute(['printer_agent_last_seen_at']);
-    $agentOnline = (int) $stmt->fetchColumn() === 1;
+    $destinos = $destinationsStatement->fetchAll(PDO::FETCH_ASSOC);
+    $categoriesStatement = $db->query(
+        'SELECT c.id, c.nome, c.destino_impressao_id
+         FROM categorias c
+         ORDER BY c.nome'
+    );
+    $categorias = $categoriesStatement->fetchAll(PDO::FETCH_ASSOC);
 } catch (Throwable $exception) {
-    error_log('Erro ao carregar destinos de impressão: ' . $exception->getMessage());
-    $impressoras = [];
-    $tokenConfigured = false;
-    $agentOnline = false;
-    $erro = 'Não foi possível carregar as configurações. Execute migracao_impressoras_rede.sql e atualize a página.';
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    error_log('Erro ao carregar configuração de impressão: ' . $exception->getMessage());
+    if ($exception instanceof PDOException) {
+        $erro = 'Não foi possível carregar as configurações. Execute migracao_impressoras_rede.sql e atualize a página.';
+    } else {
+        $erro = $exception->getMessage();
+    }
+    $destinos = $destinos ?? [];
+    $categorias = $categorias ?? [];
 }
 
-$tokenExibicao = $_SESSION['printer_agent_token_once'] ?? null;
-unset($_SESSION['printer_agent_token_once']);
 $tituloPagina = 'Impressoras | Administração';
 require_once __DIR__ . '/../../includes/header.php';
 ?>
@@ -128,7 +153,7 @@ require_once __DIR__ . '/../../includes/header.php';
             </a>
             <p class="dashboard-eyebrow">CONFIGURAÇÕES</p>
             <h1>Impressoras</h1>
-            <p>Defina uma impressora de rede para cada destino de produção.</p>
+            <p>Adicione apenas os destinos que seu negócio usa. A impressão é opcional.</p>
         </div>
     </header>
 
@@ -138,77 +163,109 @@ require_once __DIR__ . '/../../includes/header.php';
     <?php if ($sucesso !== ''): ?>
         <div class="alert alert-success" role="status"><?= htmlspecialchars($sucesso, ENT_QUOTES, 'UTF-8') ?></div>
     <?php endif; ?>
-    <?php if (is_string($tokenExibicao)): ?>
-        <div class="alert alert-warning" role="alert">
-            <strong>Copie este token agora.</strong> Ele não será exibido novamente.
-            <code class="d-block mt-2 printer-token"><?= htmlspecialchars($tokenExibicao, ENT_QUOTES, 'UTF-8') ?></code>
+
+    <section class="card mb-4">
+        <div class="card-header">
+            <h2 class="h5 mb-0"><i class="bi bi-printer" aria-hidden="true"></i> Destinos de impressão</h2>
         </div>
-    <?php endif; ?>
-
-    <div class="row g-3">
-        <?php foreach ($destinos as $sector => $label): ?>
-            <?php $printer = $impressoras[$sector] ?? ['nome' => '', 'endereco_ip' => '', 'porta' => 9100, 'ativo' => 0]; ?>
-            <div class="col-lg-6">
-                <section class="card printer-destination-card">
-                    <div class="card-header">
-                        <h2 class="h5 mb-0"><i class="bi bi-printer" aria-hidden="true"></i> <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></h2>
-                    </div>
-                    <div class="card-body">
-                        <form method="POST" class="d-grid gap-3">
-                            <input type="hidden" name="action" value="save_printer">
-                            <input type="hidden" name="setor" value="<?= htmlspecialchars($sector, ENT_QUOTES, 'UTF-8') ?>">
-                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                            <div>
-                                <label class="form-label" for="printer-name-<?= $sector ?>">Nome do destino</label>
-                                <input class="form-control" id="printer-name-<?= $sector ?>" name="nome" maxlength="80"
-                                       value="<?= htmlspecialchars((string) $printer['nome'], ENT_QUOTES, 'UTF-8') ?>"
-                                       placeholder="Ex.: Impressora da cozinha" required>
-                            </div>
-                            <div class="row g-3">
-                                <div class="col-sm-8">
-                                    <label class="form-label" for="printer-ip-<?= $sector ?>">Endereço IP</label>
-                                    <input class="form-control" id="printer-ip-<?= $sector ?>" name="endereco_ip"
-                                           inputmode="decimal" value="<?= htmlspecialchars((string) $printer['endereco_ip'], ENT_QUOTES, 'UTF-8') ?>"
-                                           placeholder="192.168.1.50" required>
-                                </div>
-                                <div class="col-sm-4">
-                                    <label class="form-label" for="printer-port-<?= $sector ?>">Porta TCP</label>
-                                    <input class="form-control" id="printer-port-<?= $sector ?>" name="porta" type="number"
-                                           min="1" max="65535" value="<?= (int) $printer['porta'] ?>" required>
-                                </div>
-                            </div>
-                            <p class="form-text mb-0">Padrão para impressão térmica RAW: porta 9100. O dispositivo precisa aceitar comandos ESC/POS.</p>
-                            <div class="form-check">
-                                <input class="form-check-input" id="printer-active-<?= $sector ?>" name="ativo" type="checkbox" value="1"
-                                       <?= (int) $printer['ativo'] === 1 ? 'checked' : '' ?>>
-                                <label class="form-check-label" for="printer-active-<?= $sector ?>">Destino ativo</label>
-                            </div>
-                            <button class="btn btn-primary" type="submit"><i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar destino</button>
-                        </form>
-                    </div>
-                </section>
-            </div>
-        <?php endforeach; ?>
-    </div>
-
-    <section class="card mt-4">
         <div class="card-body">
-            <h2 class="h5"><i class="bi bi-pc-display-horizontal" aria-hidden="true"></i> Ponte local de impressão</h2>
-            <p class="text-muted">Instale a ponte em um computador ligado à mesma rede das impressoras. Ela consulta a fila da Hostinger por HTTPS e envia tickets às impressoras por TCP; nenhuma conexão de entrada é aberta no restaurante.</p>
-            <p>Token da ponte: <strong><?= $tokenConfigured ? 'configurado' : 'ainda não gerado' ?></strong></p>
-            <p>Status da ponte: <strong class="<?= $agentOnline ? 'text-success' : 'text-danger' ?>"><?= $agentOnline ? 'online' : 'offline' ?></strong></p>
-            <p class="form-text">O status confirma apenas que a ponte está consultando o sistema; não testa a comunicação física com a impressora.</p>
-            <form method="POST">
-                <input type="hidden" name="action" value="rotate_agent_token">
+            <p class="text-muted">Cada destino representa uma impressora ou uma fila de pedidos. Dê nomes que façam sentido para sua operação; não é necessário criar destinos para cozinha ou bar.</p>
+
+            <form method="POST" class="row g-2 align-items-end mb-4">
+                <input type="hidden" name="action" value="create_destination">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                <button class="btn btn-outline-danger" type="submit">
-                    <i class="bi bi-key" aria-hidden="true"></i>
-                    <?= $tokenConfigured ? 'Gerar novo token (invalida o atual)' : 'Gerar token da ponte' ?>
-                </button>
+                <div class="col-md-8">
+                    <label class="form-label" for="newDestinationName">Nome do novo destino</label>
+                    <input class="form-control" id="newDestinationName" name="nome" maxlength="80"
+                           placeholder="Ex.: Impressora principal" required>
+                </div>
+                <div class="col-md-4">
+                    <button class="btn btn-primary w-100" type="submit">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i> Adicionar destino
+                    </button>
+                </div>
             </form>
-            <p class="form-text mt-3 mb-0">A configuração da ponte está documentada em <code>INSTALACAO_PONTE_IMPRESSAO.md</code>. A compatibilidade RAW TCP/ESC-POS depende do modelo da impressora.</p>
+
+            <?php if (!$destinos): ?>
+                <p class="alert alert-info mb-0">Ainda não há destinos. Sem destinos cadastrados, os pedidos não são encaminhados para impressão.</p>
+            <?php else: ?>
+                <div class="row g-3">
+                    <?php foreach ($destinos as $destino): ?>
+                        <div class="col-lg-6">
+                            <form method="POST" class="card printer-destination-card">
+                                <div class="card-body d-grid gap-3">
+                                    <input type="hidden" name="action" value="save_destination">
+                                    <input type="hidden" name="destino_id" value="<?= (int) $destino['id'] ?>">
+                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                                    <div>
+                                        <label class="form-label" for="destination-<?= (int) $destino['id'] ?>">Nome do destino</label>
+                                        <input class="form-control" id="destination-<?= (int) $destino['id'] ?>"
+                                               name="nome" maxlength="80" required
+                                               value="<?= htmlspecialchars($destino['nome'], ENT_QUOTES, 'UTF-8') ?>">
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" id="destination-active-<?= (int) $destino['id'] ?>"
+                                               type="checkbox" name="ativo" value="1"
+                                               <?= (int) $destino['ativo'] === 1 ? 'checked' : '' ?>>
+                                        <label class="form-check-label" for="destination-active-<?= (int) $destino['id'] ?>">
+                                            Destino ativo
+                                        </label>
+                                    </div>
+                                    <button class="btn btn-outline-primary" type="submit">Salvar destino</button>
+                                </div>
+                            </form>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </div>
     </section>
+
+    <section class="card">
+        <div class="card-header">
+            <h2 class="h5 mb-0"><i class="bi bi-diagram-3" aria-hidden="true"></i> Distribuir categorias</h2>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">Escolha onde cada categoria deve sair. Categorias sem destino não geram tickets de produção. A configuração se aplica aos itens adicionados depois de salvar.</p>
+            <?php if (!$categorias): ?>
+                <p class="alert alert-info mb-0">Cadastre categorias no cardápio antes de configurar a impressão.</p>
+            <?php else: ?>
+                <form method="POST">
+                    <input type="hidden" name="action" value="save_routes">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="table-responsive">
+                        <table class="table align-middle">
+                            <thead><tr><th>Categoria</th><th>Destino</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($categorias as $categoria): ?>
+                                <tr>
+                                    <td><?= htmlspecialchars($categoria['nome'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td>
+                                        <select class="form-select" name="destinos_categoria[<?= (int) $categoria['id'] ?>]">
+                                            <option value="">Não imprimir</option>
+                                            <?php foreach ($destinos as $destino): ?>
+                                                <?php if ((int) $destino['ativo'] !== 1) continue; ?>
+                                                <option value="<?= (int) $destino['id'] ?>"
+                                                    <?= (int) ($categoria['destino_impressao_id'] ?? 0) === (int) $destino['id'] ? 'selected' : '' ?>>
+                                                    <?= htmlspecialchars($destino['nome'], ENT_QUOTES, 'UTF-8') ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <button class="btn btn-primary" type="submit">
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar distribuição
+                    </button>
+                </form>
+            <?php endif; ?>
+        </div>
+    </section>
+
+    <p class="form-text mt-3">Nesta primeira versão, a impressão usa a janela padrão do navegador para o operador escolher uma impressora já disponível no computador. Não exige instalar uma ponte local nem configurar IPs.</p>
 </div>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>

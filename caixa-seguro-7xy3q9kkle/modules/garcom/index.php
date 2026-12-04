@@ -183,7 +183,7 @@ try {
 
                     <div class="waiter-detail-actions">
                         <button class="waiter-button waiter-button--secondary" type="button" id="prepareProductionTickets">
-                            <i class="bi bi-printer" aria-hidden="true"></i> Tickets de cozinha/bar
+                            <i class="bi bi-printer" aria-hidden="true"></i> Tickets de produção
                         </button>
                         <?php if (in_array($paymentMode, ['table', 'both'], true)): ?>
                         <button class="waiter-button waiter-button--primary" type="button" id="openTablePayment">

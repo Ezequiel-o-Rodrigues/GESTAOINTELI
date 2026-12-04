@@ -47,8 +47,8 @@ function inserirItemComissao(
             (comanda_id, produto_id, quantidade, preco_unitario, subtotal, garcom_usuario_id,
              garcom_nome, comissao_percentual, comissao_valor, usuario_lancamento_id,
              usuario_lancamento_nome_snapshot, usuario_lancamento_perfil_snapshot,
-             setor_producao_snapshot)
-         SELECT ?, p.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, c.setor_producao
+             setor_producao_snapshot, destino_impressao_snapshot)
+         SELECT ?, p.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, c.setor_producao, c.destino_impressao_id
          FROM produtos p
          JOIN categorias c ON c.id = p.categoria_id
          WHERE p.id = ?'
@@ -68,7 +68,7 @@ function inserirItemComissao(
         $produtoId
     ]);
     if ($stmt->rowCount() !== 1) {
-        throw new RuntimeException('Não foi possível registrar o setor de produção do produto.');
+        throw new RuntimeException('Não foi possível registrar o destino de impressão do produto.');
     }
 }
 

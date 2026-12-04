@@ -840,7 +840,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <span class="module-card-icon" aria-hidden="true"><i class="bi bi-printer"></i></span>
                     <span class="module-card-kicker">ADMINISTRAÇÃO</span>
                     <h2>Impressoras</h2>
-                    <p>Configure os destinos de cozinha e bar e a ponte de impressão local.</p>
+                    <p>Adicione os destinos que seu negócio usa e distribua as categorias.</p>
                     <span class="module-card-action">Configurar impressoras</span>
                 </a>
             </div>
