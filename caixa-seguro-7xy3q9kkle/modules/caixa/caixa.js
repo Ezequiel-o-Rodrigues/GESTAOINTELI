@@ -54,6 +54,17 @@ if (window.CaixaSystemAlreadyLoaded) {
         if (openShiftButton) openShiftButton.addEventListener('click', () => this.processarTurno('open'));
         const closeShiftButton = document.getElementById('btn-fechar-turno');
         if (closeShiftButton) closeShiftButton.addEventListener('click', () => this.processarTurno('close'));
+        const exceptionModal = document.getElementById('modalExcecaoTurno');
+        if (exceptionModal) {
+            exceptionModal.addEventListener('click', (event) => {
+                if (event.target === exceptionModal) this.fecharModalCaixa('modalExcecaoTurno');
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && exceptionModal.style.display !== 'none') {
+                    this.fecharModalCaixa('modalExcecaoTurno');
+                }
+            });
+        }
         const confirmExceptionButton = document.getElementById('confirmarExcecaoTurno');
         if (confirmExceptionButton) {
             confirmExceptionButton.addEventListener('click', () => {
@@ -142,6 +153,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         const panel = document.getElementById('turno-caixa-panel');
         const status = document.getElementById('turno-caixa-status');
         const participants = document.getElementById('turno-caixa-participantes');
+        const summaryStatus = document.getElementById('cash-operations-status');
         const openButton = document.getElementById('btn-abrir-turno');
         const closeButton = document.getElementById('btn-fechar-turno');
         if (!panel || !status || !openButton || !closeButton) return;
@@ -163,8 +175,10 @@ if (window.CaixaSystemAlreadyLoaded) {
             if (!turnoAberto) {
                 if (data.turno_previsto) {
                     status.textContent = `Nenhum turno aberto. Horário atual: ${data.turno_previsto.nome} (${data.turno_previsto.hora_inicio}–${data.turno_previsto.hora_fim}).`;
+                    if (summaryStatus) summaryStatus.textContent = `Sem turno aberto · ${data.turno_previsto.nome}`;
                 } else {
                     status.textContent = 'Nenhum turno configurado para o horário atual. A abertura exigirá justificativa.';
+                    if (summaryStatus) summaryStatus.textContent = 'Fora do horário configurado';
                 }
                 if (participants) participants.textContent = '';
                 openButton.hidden = !podeAbrirTurno;
@@ -178,6 +192,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             const turnoNome = data.turno.turno_nome_snapshot || `#${data.turno.id}`;
             const exceptionReason = data.turno.abertura_excepcional_justificativa;
             status.textContent = `Turno ${turnoNome} (#${data.turno.id}) aberto${openedAt ? ` desde ${openedAt}` : ''}.`;
+            if (summaryStatus) summaryStatus.textContent = `Turno ${turnoNome} aberto`;
             if (exceptionReason) status.textContent += ` Exceção: ${exceptionReason}.`;
             if (data.turno.auto_close_bloqueado_em) {
                 status.textContent += ' O fechamento automático foi bloqueado por comandas abertas; feche este turno manualmente.';
@@ -197,6 +212,7 @@ if (window.CaixaSystemAlreadyLoaded) {
                 && !(window.appConfig.tipEnabled && Number(window.appConfig.tipTeamRate) > 0);
             panel.classList.toggle('d-flex', !panel.hidden);
             status.textContent = error.message || 'Não foi possível consultar o turno.';
+            if (summaryStatus) summaryStatus.textContent = 'Não foi possível consultar o turno';
             openButton.hidden = true;
             closeButton.hidden = true;
         }
@@ -489,7 +505,8 @@ if (window.CaixaSystemAlreadyLoaded) {
         if (action === 'open' && this.turnoForaHorario && !justification) {
             const reason = document.getElementById('justificativaExcecaoTurno');
             if (reason) reason.value = '';
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalExcecaoTurno')).show();
+            this.mostrarModalCaixa('modalExcecaoTurno');
+            if (reason) reason.focus();
             return;
         }
         const button = document.getElementById(action === 'open' ? 'btn-abrir-turno' : 'btn-fechar-turno');
@@ -511,7 +528,7 @@ if (window.CaixaSystemAlreadyLoaded) {
                 throw new Error(data.message || 'Não foi possível processar o turno.');
             }
             if (action === 'open') {
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalExcecaoTurno')).hide();
+                this.fecharModalCaixa('modalExcecaoTurno');
             }
             this.mostrarToast(data.message, 'success');
             await this.carregarStatusTurno();

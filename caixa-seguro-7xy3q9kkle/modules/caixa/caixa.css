@@ -1348,6 +1348,67 @@ body.cash-register .conteudo-principal {
     gap: 8px;
 }
 
+body.cash-register .cash-operations {
+    flex: 0 0 auto;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+body.cash-register .cash-operations > summary {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    color: #0f172a;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 700;
+    list-style: none;
+}
+
+body.cash-register .cash-operations > summary::-webkit-details-marker {
+    display: none;
+}
+
+body.cash-register .cash-operations > summary::after {
+    content: '+';
+    color: #ea580c;
+    font-size: 1.15rem;
+}
+
+body.cash-register .cash-operations[open] > summary::after {
+    content: '\2212';
+}
+
+body.cash-register .cash-operations > summary .bi {
+    margin-right: 7px;
+    color: #ea580c;
+}
+
+body.cash-register .cash-operations > summary:focus-visible {
+    outline: 3px solid #fdba74;
+    outline-offset: -3px;
+}
+
+body.cash-register .cash-operations-hint {
+    margin-left: auto;
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 500;
+    text-align: right;
+}
+
+body.cash-register .cash-operations-content {
+    display: grid;
+    gap: 8px;
+    padding: 0 10px 10px;
+}
+
 body.cash-register .cash-close-panel,
 body.cash-register .cash-shift-panel,
 body.cash-register .filtros-container {
@@ -1372,18 +1433,6 @@ body.cash-register .cash-shift-panel {
     border-color: #fed7aa;
     background: #fff7ed;
     color: #9a3412;
-}
-
-body.cash-register .cash-close-panel:has(+ .cash-shift-panel:not([hidden])) {
-    border-bottom-right-radius: 0;
-    border-bottom-left-radius: 0;
-}
-
-body.cash-register .cash-close-panel + .cash-shift-panel:not([hidden]) {
-    margin-top: -8px;
-    border-top: 0;
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
 }
 
 body.cash-register .cash-shift-panel .btn-success {
@@ -1557,6 +1606,7 @@ body.cash-register .produto-card:focus-visible {
 
 body.cash-register.dark-theme .cash-close-panel,
 body.cash-register.dark-theme .filtros-container,
+body.cash-register.dark-theme .cash-operations,
 body.cash-register.dark-theme .produto-card,
 body.cash-register.dark-theme .produto-card[data-produto-categoria] {
     border-color: #334155;
@@ -1640,6 +1690,14 @@ body.cash-register.dark-theme .cash-field-input {
     border-color: #475569;
     background: #0f172a;
     color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .cash-operations > summary {
+    color: #e2e8f0;
+}
+
+body.cash-register.dark-theme .cash-operations-hint {
+    color: #94a3b8;
 }
 
 body.cash-register.dark-theme .search-input::placeholder,

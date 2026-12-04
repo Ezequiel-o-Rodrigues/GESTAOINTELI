@@ -691,50 +691,51 @@ try {
     </div>
     <!-- CONTEÚDO PRINCIPAL - MAIS ESPAÇO PARA PRODUTOS -->
     <div class="conteudo-principal">
-        <section id="fechamento-caixa-panel" class="cash-close-panel" aria-labelledby="fechamento-caixa-title">
-            <div class="cash-close-copy">
-                <h2 id="fechamento-caixa-title"><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e conferência</h2>
-                <p id="fechamento-caixa-status" aria-live="polite">Consultando caixa...</p>
-                <p id="fechamento-caixa-resumo" class="cash-close-summary"></p>
-                <ul id="fechamento-caixa-movimentos" class="cash-close-movements" aria-label="Movimentações recentes do caixa"></ul>
-                <section id="fechamento-caixa-ultima-conferencia" class="cash-close-history" hidden aria-label="Resumo do último fechamento">
-                    <h3>Última conferência</h3>
-                    <div id="fechamento-caixa-ultima-conferencia-linhas"></div>
-                    <p id="fechamento-caixa-ultima-observacao"></p>
-                    <button type="button" class="cash-button cash-button--secondary" id="btn-imprimir-fechamento">Imprimir / Salvar PDF</button>
+        <details class="cash-operations">
+            <summary>
+                <span><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e turnos</span>
+                <span class="cash-operations-hint" id="cash-operations-status">Consultando turno...</span>
+            </summary>
+            <div class="cash-operations-content">
+                <section id="fechamento-caixa-panel" class="cash-close-panel" aria-labelledby="fechamento-caixa-title">
+                    <div class="cash-close-copy">
+                        <h2 id="fechamento-caixa-title"><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e conferência</h2>
+                        <p id="fechamento-caixa-status" aria-live="polite">Consultando caixa...</p>
+                        <p id="fechamento-caixa-resumo" class="cash-close-summary"></p>
+                        <ul id="fechamento-caixa-movimentos" class="cash-close-movements" aria-label="Movimentações recentes do caixa"></ul>
+                        <section id="fechamento-caixa-ultima-conferencia" class="cash-close-history" hidden aria-label="Resumo do último fechamento">
+                            <h3>Última conferência</h3>
+                            <div id="fechamento-caixa-ultima-conferencia-linhas"></div>
+                            <p id="fechamento-caixa-ultima-observacao"></p>
+                            <button type="button" class="cash-button cash-button--secondary" id="btn-imprimir-fechamento">Imprimir / Salvar PDF</button>
+                        </section>
+                    </div>
+                    <div class="cash-close-actions">
+                        <button type="button" class="cash-button cash-button--primary" id="btn-abrir-caixa" hidden>Abrir caixa</button>
+                        <button type="button" class="cash-button cash-button--secondary" id="btn-movimento-caixa" hidden>Registrar movimento</button>
+                        <button type="button" class="cash-button cash-button--danger" id="btn-fechar-caixa" hidden>Conferir e fechar</button>
+                    </div>
                 </section>
-            </div>
-            <div class="cash-close-actions">
-                <button type="button" class="cash-button cash-button--primary" id="btn-abrir-caixa" hidden>Abrir caixa</button>
-                <button type="button" class="cash-button cash-button--secondary" id="btn-movimento-caixa" hidden>Registrar movimento</button>
-                <button type="button" class="cash-button cash-button--danger" id="btn-fechar-caixa" hidden>Conferir e fechar</button>
-            </div>
-        </section>
 
-        <div id="turno-caixa-panel" class="alert alert-info mb-0 flex-wrap align-items-center cash-shift-panel" hidden>
-            <strong>Rateio GLOBAL:</strong>
-            <span id="turno-caixa-status">Carregando turno...</span>
-            <span id="turno-caixa-participantes" class="small"></span>
-            <button type="button" class="btn btn-sm btn-success ms-auto" id="btn-abrir-turno" hidden>Abrir turno</button>
-            <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btn-fechar-turno" hidden>Fechar turno e distribuir</button>
-        </div>
+                <div id="turno-caixa-panel" class="alert alert-info mb-0 flex-wrap align-items-center cash-shift-panel" hidden>
+                    <strong>Rateio GLOBAL:</strong>
+                    <span id="turno-caixa-status">Carregando turno...</span>
+                    <span id="turno-caixa-participantes" class="small"></span>
+                    <button type="button" class="btn btn-sm btn-success ms-auto" id="btn-abrir-turno" hidden>Abrir turno</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger ms-auto" id="btn-fechar-turno" hidden>Fechar turno e distribuir</button>
+                </div>
+            </div>
+        </details>
 
-        <div class="modal fade" id="modalExcecaoTurno" tabindex="-1" aria-labelledby="modalExcecaoTurnoTitulo" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h2 class="modal-title fs-5" id="modalExcecaoTurnoTitulo">Abrir turno fora do horário</h2>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p>O horário atual não corresponde a nenhum turno configurado. Informe o motivo para registrar esta exceção.</p>
-                        <label class="form-label" for="justificativaExcecaoTurno">Justificativa</label>
-                        <textarea class="form-control" id="justificativaExcecaoTurno" maxlength="500" rows="3" required></textarea>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-                        <button type="button" class="btn btn-primary" id="confirmarExcecaoTurno">Abrir turno</button>
-                    </div>
+        <div id="modalExcecaoTurno" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="modalExcecaoTurnoTitulo" aria-hidden="true" style="display: none;">
+            <div class="cash-modal-card">
+                <h2 class="cash-modal-title" id="modalExcecaoTurnoTitulo">Abrir turno fora do horário</h2>
+                <p class="cash-modal-description">O horário atual não corresponde a nenhum turno configurado. Informe o motivo para registrar esta exceção.</p>
+                <label class="cash-field-label" for="justificativaExcecaoTurno">Justificativa</label>
+                <textarea class="cash-field-input" id="justificativaExcecaoTurno" maxlength="500" rows="3" required></textarea>
+                <div class="cash-modal-actions">
+                    <button type="button" class="cash-button cash-button--secondary" data-close-cash-modal="modalExcecaoTurno">Cancelar</button>
+                    <button type="button" class="cash-button cash-button--primary" id="confirmarExcecaoTurno">Abrir turno</button>
                 </div>
             </div>
         </div>
