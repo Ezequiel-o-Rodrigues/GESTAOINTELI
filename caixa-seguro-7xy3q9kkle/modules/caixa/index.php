@@ -656,13 +656,13 @@ try {
 
         <?php if ($usar_mapa_mesas_caixa): ?>
         <div id="mesaNomeCaixaDialog" class="cash-modal" role="dialog" aria-modal="true" aria-labelledby="mesaNomeCaixaTitle" aria-hidden="true" style="display: none;">
-            <form id="mesaNomeCaixaForm" class="cash-modal-card">
-                <h2 id="mesaNomeCaixaTitle" class="cash-modal-title"><i class="bi bi-person" aria-hidden="true"></i> Identificar comanda</h2>
+            <form id="mesaNomeCaixaForm" class="cash-modal-card cash-modal-card--mesa-name">
+                <h2 id="mesaNomeCaixaTitle" class="cash-modal-title"><i class="bi bi-person-vcard" aria-hidden="true"></i> Identificar comanda</h2>
                 <p class="cash-modal-description">Informe o nome do cliente para abrir a comanda nesta mesa.</p>
-                <label for="mesaNomeCaixaInput" class="form-label">Nome do cliente</label>
-                <input id="mesaNomeCaixaInput" class="form-control" name="cliente_nome" type="text" maxlength="120" autocomplete="name" required placeholder="Ex.: João">
-                <p id="mesaNomeCaixaErro" role="alert" style="color:#dc2626" hidden></p>
-                <div class="cash-modal-actions" style="gap:8px">
+                <label for="mesaNomeCaixaInput" class="cash-field-label">Nome do cliente</label>
+                <input id="mesaNomeCaixaInput" class="cash-field-input cash-field-input--client-name" name="cliente_nome" type="text" maxlength="120" autocomplete="name" required placeholder="Ex.: Maria Silva">
+                <p id="mesaNomeCaixaErro" class="cash-form-error" role="alert" hidden></p>
+                <div class="cash-modal-actions cash-modal-actions--mesa-name">
                     <button id="mesaNomeCaixaCancelar" type="button" class="cash-button cash-button--secondary">Cancelar</button>
                     <button id="mesaNomeCaixaConfirmar" type="submit" class="cash-button cash-button--primary">Abrir comanda</button>
                 </div>

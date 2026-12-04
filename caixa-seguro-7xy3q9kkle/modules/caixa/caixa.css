@@ -789,6 +789,19 @@ body.cash-register .btn-remover-item:hover {
     box-shadow: 0 24px 64px rgba(15, 23, 42, 0.24);
 }
 
+.cash-modal-card--mesa-name {
+    width: min(100%, 580px);
+    padding: 32px;
+}
+
+.cash-modal-card--mesa-name .cash-modal-title {
+    font-size: 1.4rem;
+}
+
+.cash-modal-card--mesa-name .cash-modal-description {
+    margin-bottom: 24px;
+}
+
 .cash-modal-card--receipt {
     width: min(100%, 440px);
     text-align: center;
@@ -835,6 +848,26 @@ body.cash-register .btn-remover-item:hover {
     background: #fff;
     color: #0f172a;
     font: inherit;
+}
+
+.cash-field-input--client-name {
+    min-height: 56px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 1.05rem;
+}
+
+.cash-field-input--client-name:focus-visible {
+    border-color: #ea580c;
+    outline: 3px solid rgba(234, 88, 12, 0.2);
+    outline-offset: 1px;
+}
+
+.cash-form-error {
+    margin: 10px 0 0;
+    color: #b91c1c;
+    font-size: 0.88rem;
+    font-weight: 600;
 }
 
 .cash-reconciliation-list,
@@ -966,6 +999,15 @@ body.cash-register .btn-garcom:focus-visible {
 .cash-modal-actions--center {
     justify-content: center;
     gap: 10px;
+}
+
+.cash-modal-actions--mesa-name {
+    gap: 10px;
+}
+
+.cash-modal-actions--mesa-name .cash-button {
+    min-width: 140px;
+    min-height: 48px;
 }
 
 .cash-button {
@@ -1199,6 +1241,15 @@ body.cash-register .btn-garcom:focus-visible {
 
     .cash-close-actions .cash-button {
         flex: 1 1 auto;
+    }
+
+    .cash-modal-actions--mesa-name {
+        flex-direction: column-reverse;
+    }
+
+    .cash-modal-actions--mesa-name .cash-button {
+        width: 100%;
+        min-width: 0;
     }
 
     .cash-reconciliation-row,
@@ -1698,6 +1749,10 @@ body.cash-register.dark-theme .cash-operations > summary {
 
 body.cash-register.dark-theme .cash-operations-hint {
     color: #94a3b8;
+}
+
+body.cash-register.dark-theme .cash-form-error {
+    color: #fca5a5;
 }
 
 body.cash-register.dark-theme .search-input::placeholder,
