@@ -541,7 +541,7 @@ body.cash-register .categoria-titulo {
 }
 
 body.cash-register .produtos-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
     gap: 12px;
     margin-bottom: 0;
 }
@@ -1581,7 +1581,7 @@ body.cash-register .categoria-filtro:focus {
 }
 
 body.cash-register .pos-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
     gap: 12px;
 }
 
@@ -1747,7 +1747,7 @@ body.cash-register.dark-theme .produto-card[data-produto-categoria] .produto-pre
 @media (max-width: 600px) {
     body.cash-register .pos-grid,
     body.cash-register .produtos-grid {
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
         gap: 10px;
     }
 
