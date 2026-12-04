@@ -258,8 +258,12 @@ try {
                                                 <article
                                                     class="waiter-product"
                                                     data-product-card
+                                                    data-product-id="<?= (int) $produto['id'] ?>"
                                                     data-product-name="<?= htmlspecialchars($produto['nome'], ENT_QUOTES, 'UTF-8') ?>"
                                                     data-product-category="<?= (int) $produto['categoria_id'] ?>"
+                                                    role="button"
+                                                    tabindex="0"
+                                                    aria-label="Adicionar <?= htmlspecialchars($produto['nome'], ENT_QUOTES, 'UTF-8') ?> à comanda"
                                                 >
                                                     <img
                                                         class="waiter-product-image"
@@ -273,12 +277,10 @@ try {
                                                         <p class="waiter-product-price">R$ <?= number_format((float) $produto['preco'], 2, ',', '.') ?></p>
                                                         <small>Estoque: <?= (int) $produto['estoque_atual'] ?></small>
                                                     </div>
-                                                    <button
+                                                    <span
                                                         class="waiter-button waiter-button--add"
-                                                        type="button"
-                                                        data-add-product="<?= (int) $produto['id'] ?>"
-                                                        aria-label="Adicionar <?= htmlspecialchars($produto['nome'], ENT_QUOTES, 'UTF-8') ?> à comanda"
-                                                    ><i class="bi bi-plus-lg" aria-hidden="true"></i><span>Adicionar</span></button>
+                                                        aria-hidden="true"
+                                                    ><i class="bi bi-plus-lg" aria-hidden="true"></i><span>Adicionar</span></span>
                                                 </article>
                                             <?php endforeach; ?>
                                         </div>

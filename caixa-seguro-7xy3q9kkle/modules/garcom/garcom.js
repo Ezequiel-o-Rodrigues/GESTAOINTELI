@@ -623,8 +623,14 @@
         }
     });
 
-    document.querySelectorAll('[data-add-product]').forEach((button) => {
-        button.addEventListener('click', () => addItem(Number(button.dataset.addProduct)));
+    document.querySelectorAll('[data-product-card]').forEach((card) => {
+        card.addEventListener('click', () => addItem(Number(card.dataset.productId)));
+        card.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                card.click();
+            }
+        });
     });
 
     productSearch.addEventListener('input', filterProducts);

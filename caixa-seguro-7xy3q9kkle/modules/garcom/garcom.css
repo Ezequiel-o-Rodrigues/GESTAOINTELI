@@ -509,6 +509,8 @@ body.waiter-app {
     border-radius: 14px;
     background: #fff;
     box-shadow: 0 2px 7px rgba(15, 23, 42, 0.035);
+    cursor: pointer;
+    touch-action: manipulation;
     transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 
@@ -524,6 +526,11 @@ body.waiter-app {
     transform: translateY(-2px);
     border-color: #fdba74;
     box-shadow: 0 10px 20px rgba(15, 23, 42, 0.09);
+}
+
+.waiter-product:focus-visible {
+    outline: 3px solid rgba(249, 115, 22, 0.3);
+    outline-offset: 2px;
 }
 
 .waiter-product[hidden] { display: none; }
