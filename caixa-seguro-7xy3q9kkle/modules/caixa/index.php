@@ -600,6 +600,18 @@ try {
         data-rh-url="<?= htmlspecialchars(PathConfig::modules('rh/'), ENT_QUOTES, 'UTF-8') ?>"
     ></div>
 
+    <div id="cash-prerequisite-overlay" class="cash-prerequisite-overlay" hidden>
+        <section class="cash-prerequisite-card" role="region" aria-labelledby="cash-prerequisite-title" aria-live="polite">
+            <span class="cash-prerequisite-icon" aria-hidden="true"><i class="bi bi-safe2"></i></span>
+            <h2 id="cash-prerequisite-title">Prepare o caixa para começar</h2>
+            <p id="cash-prerequisite-message">Abra o caixa e, se necessário, inicie o turno antes de começar os atendimentos.</p>
+            <button type="button" class="cash-prerequisite-button" id="cash-prerequisite-open">
+                <i class="bi bi-arrow-up-right-square" aria-hidden="true"></i>
+                Acessar Caixa e turnos
+            </button>
+        </section>
+    </div>
+
     <!-- COMANDA HORIZONTAL - NOVA POSIÇÃO -->
     <div class="comanda-horizontal">
         <div class="comanda-info-horizontal">

@@ -15,8 +15,12 @@ if (window.CaixaSystemAlreadyLoaded) {
         this.produtos = [];
         this.carregando = false;
         this.caixaSessaoAberta = false;
+        this.caixaStatusVerificado = false;
         this.previewFechamentoCaixa = false;
         this.turnoForaHorario = false;
+        this.turnoSessaoAberto = false;
+        this.turnoNecessario = false;
+        this.turnoStatusVerificado = false;
         this.productionOrderId = null;
         
         this.init();
@@ -149,6 +153,29 @@ if (window.CaixaSystemAlreadyLoaded) {
         return apiBase + endpoint.replace(/^\/+/, '');
     }
 
+    atualizarAvisoAbertura() {
+        const overlay = document.getElementById('cash-prerequisite-overlay');
+        const message = document.getElementById('cash-prerequisite-message');
+        if (!overlay || !message) {
+            console.error('O aviso de abertura do caixa não foi encontrado.');
+            return;
+        }
+
+        const caixaFechado = this.caixaStatusVerificado && !this.caixaSessaoAberta;
+        const turnoFechado = this.turnoStatusVerificado && this.turnoNecessario && !this.turnoSessaoAberto;
+        const precisaAbertura = caixaFechado || turnoFechado;
+        overlay.hidden = !precisaAbertura;
+        if (!precisaAbertura) return;
+
+        if (caixaFechado && turnoFechado) {
+            message.textContent = 'Abra o caixa e inicie o turno para começar os atendimentos.';
+        } else if (caixaFechado) {
+            message.textContent = 'Abra o caixa para começar. Se o controle de turnos estiver ativo, inicie também o turno.';
+        } else {
+            message.textContent = 'O caixa está aberto. Inicie o turno para continuar os atendimentos.';
+        }
+    }
+
     async carregarStatusTurno() {
         const panel = document.getElementById('turno-caixa-panel');
         const status = document.getElementById('turno-caixa-status');
@@ -169,6 +196,10 @@ if (window.CaixaSystemAlreadyLoaded) {
             this.turnoForaHorario = !!data.fora_horario;
             const precisaTurno = data.taxa_ativa
                 && (Number(data.percentual_taxa_equipe) > 0 || Number(data.percentual_taxa_garcons) > 0);
+            this.turnoSessaoAberto = turnoAberto;
+            this.turnoNecessario = !!precisaTurno;
+            this.turnoStatusVerificado = true;
+            this.atualizarAvisoAbertura();
             const podeAbrirTurno = precisaTurno;
             panel.hidden = !podeAbrirTurno && !turnoAberto;
             panel.classList.toggle('d-flex', !panel.hidden);
@@ -208,6 +239,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             openButton.hidden = true;
             closeButton.hidden = false;
         } catch (error) {
+            this.turnoStatusVerificado = false;
             panel.hidden = window.appConfig.tipDistributionMode !== 'global'
                 && !(window.appConfig.tipEnabled && Number(window.appConfig.tipTeamRate) > 0);
             panel.classList.toggle('d-flex', !panel.hidden);
@@ -215,6 +247,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             if (summaryStatus) summaryStatus.textContent = 'Não foi possível consultar o turno';
             openButton.hidden = true;
             closeButton.hidden = true;
+            this.atualizarAvisoAbertura();
         }
     }
 
@@ -269,6 +302,8 @@ if (window.CaixaSystemAlreadyLoaded) {
             }
 
             this.caixaSessaoAberta = !!data.sessao;
+            this.caixaStatusVerificado = true;
+            this.atualizarAvisoAbertura();
             const dataSessao = data.sessao;
             const movimentos = dataSessao ? (data.movimentos || []) : ((data.ultima_sessao && data.ultima_sessao.movimentos) || []);
             if (closeHistory) closeHistory.hidden = !!dataSessao || !data.ultima_sessao;
@@ -319,11 +354,13 @@ if (window.CaixaSystemAlreadyLoaded) {
             closeButton.hidden = true;
         } catch (error) {
             this.caixaSessaoAberta = false;
+            this.caixaStatusVerificado = false;
             status.textContent = error.message || 'Não foi possível consultar o caixa.';
             resumo.textContent = '';
             openButton.hidden = true;
             movementButton.hidden = true;
             closeButton.hidden = true;
+            this.atualizarAvisoAbertura();
         }
     }
 

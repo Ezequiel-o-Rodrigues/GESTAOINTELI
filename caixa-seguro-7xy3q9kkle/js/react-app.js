@@ -180,10 +180,24 @@
                 console.error('O painel Caixa e turnos não foi encontrado.');
                 return undefined;
             }
+            const prerequisiteButton = document.getElementById('cash-prerequisite-open');
+            if (!prerequisiteButton) {
+                console.error('O botão para acessar Caixa e turnos não foi encontrado.');
+                return undefined;
+            }
 
             const closePanel = () => {
                 panel.open = false;
                 setCashOperationsOpen(false);
+            };
+            const openPanelFromOverlay = () => {
+                panel.open = true;
+                setCashOperationsOpen(true);
+                const openCashButton = document.getElementById('btn-abrir-caixa');
+                const openShiftButton = document.getElementById('btn-abrir-turno');
+                let target = openCashButton && !openCashButton.hidden ? openCashButton : null;
+                if (!target && openShiftButton && !openShiftButton.hidden) target = openShiftButton;
+                if (target) target.focus();
             };
             const onPointerDown = (event) => {
                 if (panel.open && !panel.contains(event.target) && !root.contains(event.target)) {
@@ -199,9 +213,11 @@
 
             document.addEventListener('pointerdown', onPointerDown);
             document.addEventListener('keydown', onKeyDown);
+            prerequisiteButton.addEventListener('click', openPanelFromOverlay);
             return () => {
                 document.removeEventListener('pointerdown', onPointerDown);
                 document.removeEventListener('keydown', onKeyDown);
+                prerequisiteButton.removeEventListener('click', openPanelFromOverlay);
             };
         }, []);
 

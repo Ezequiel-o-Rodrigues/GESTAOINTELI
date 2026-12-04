@@ -124,6 +124,88 @@ body.cash-register .dashboard-brand-subtitle {
     border-color: rgba(251, 146, 60, 0.75);
 }
 
+.cash-prerequisite-overlay {
+    position: fixed;
+    z-index: 1030;
+    top: 68px;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(15, 23, 42, 0.2);
+    backdrop-filter: blur(5px);
+}
+
+.cash-prerequisite-overlay[hidden] {
+    display: none;
+}
+
+.cash-prerequisite-card {
+    width: min(440px, 100%);
+    padding: 28px;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #fff;
+    color: #0f172a;
+    text-align: center;
+    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.2);
+}
+
+.cash-prerequisite-icon {
+    display: grid;
+    width: 52px;
+    height: 52px;
+    margin: 0 auto 14px;
+    place-items: center;
+    border-radius: 14px;
+    background: #fff7ed;
+    color: #ea580c;
+    font-size: 1.4rem;
+}
+
+.cash-prerequisite-card h2 {
+    margin: 0 0 8px;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.cash-prerequisite-card p {
+    margin: 0 0 18px;
+    color: #64748b;
+    line-height: 1.5;
+}
+
+.cash-prerequisite-button {
+    display: inline-flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 16px;
+    border: 1px solid #ea580c;
+    border-radius: 9px;
+    background: #ea580c;
+    color: #fff;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.cash-prerequisite-button:hover,
+.cash-prerequisite-button:focus-visible {
+    border-color: #c2410c;
+    background: #c2410c;
+}
+
+.cash-prerequisite-button:focus-visible {
+    outline: 3px solid rgba(249, 115, 22, 0.35);
+    outline-offset: 2px;
+}
+
 .cash-theme-toggle {
     position: fixed;
     z-index: 1050;
@@ -1515,6 +1597,15 @@ body.cash-register .cash-operations-heading .bi {
 }
 
 @media (max-width: 600px) {
+    .cash-prerequisite-overlay {
+        top: 150px;
+        padding: 16px;
+    }
+
+    .cash-prerequisite-card {
+        padding: 22px;
+    }
+
     body.cash-register .cash-operations {
         top: 150px;
         right: 8px;
@@ -1741,6 +1832,21 @@ body.cash-register.dark-theme .produto-card,
 body.cash-register.dark-theme .produto-card[data-produto-categoria] {
     border-color: #334155;
     background: #172033;
+}
+
+body.cash-register.dark-theme .cash-prerequisite-card {
+    border-color: #334155;
+    background: #172033;
+    color: #f1f5f9;
+}
+
+body.cash-register.dark-theme .cash-prerequisite-card p {
+    color: #94a3b8;
+}
+
+body.cash-register.dark-theme .cash-prerequisite-icon {
+    background: #431407;
+    color: #fdba74;
 }
 
 body.cash-register.dark-theme .cash-shift-panel {
