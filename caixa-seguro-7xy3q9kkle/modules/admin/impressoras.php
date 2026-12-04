@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../../includes/permissions.php';
 requireModuleAccess('admin');
 require_once PathConfig::config('database.php');
+require_once __DIR__ . '/../../includes/functions.php';
 
 if (!isset($_SESSION['csrf_admin_user'])) {
     $_SESSION['csrf_admin_user'] = bin2hex(random_bytes(32));
