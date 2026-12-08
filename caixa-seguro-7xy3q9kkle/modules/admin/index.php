@@ -1827,19 +1827,15 @@ function definirTituloGarcom(texto, icone) {
             <svg id="layoutSvg" class="le-svg" xmlns="http://www.w3.org/2000/svg"
                  width="1400" height="900" aria-hidden="true"></svg>
         </div>
-        <!-- Tabela lista -->
-        <div class="table-responsive px-3 pb-3">
-            <table class="table table-sm align-middle mt-3">
-                <thead>
-                    <tr>
-                        <th>Número</th><th>Ambiente</th><th>Formato</th><th>Posição (X,Y)</th><th>Status</th><th>Ações</th>
-                    </tr>
-                </thead>
-                <tbody id="mesas-tbody">
-                    <tr><td colspan="6" class="text-center text-muted">Carregando...</td></tr>
-                </tbody>
-            </table>
-        </div>
+        <section class="le-mesa-list-wrap" aria-label="Mesas cadastradas">
+            <div class="le-mesa-list-heading">
+                <h6 class="mb-0">Mesas cadastradas</h6>
+                <span class="text-muted small">Edite os detalhes ou remova uma mesa.</span>
+            </div>
+            <div id="mesas-lista" class="le-mesa-list" aria-live="polite">
+                <p class="le-mesa-list-empty">Carregando mesas...</p>
+            </div>
+        </section>
     </div>
 </div>
 

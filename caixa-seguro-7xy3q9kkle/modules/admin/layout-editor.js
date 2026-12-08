@@ -211,26 +211,48 @@
 
     function makeDeleteBtn(cx, cy, dec) {
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.classList.add('le-dec-action');
         g.style.cursor = 'pointer';
+        g.setAttribute('role', 'button');
+        g.setAttribute('tabindex', '0');
+        g.setAttribute('aria-label', 'Excluir elemento');
         const bg = makeSvg('rect', { x: cx - 10, y: cy - 10, width: 20, height: 20, rx: 4, fill: '#dc2626' });
         const ic = makeSvg('text', { x: cx, y: cy + 5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 13, 'font-family': 'sans-serif' });
         ic.textContent = '✕';
         g.append(bg, ic);
+        g.addEventListener('pointerdown', e => e.stopPropagation());
         g.addEventListener('click', e => { e.stopPropagation(); deletarDecoracao(dec.id); });
+        g.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                deletarDecoracao(dec.id);
+            }
+        });
         return g;
     }
 
     function makeEditBtn(cx, cy, dec) {
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.classList.add('le-dec-action');
         g.style.cursor = 'pointer';
+        g.setAttribute('role', 'button');
+        g.setAttribute('tabindex', '0');
+        g.setAttribute('aria-label', 'Editar texto');
         const bg = makeSvg('rect', { x: cx - 10, y: cy - 10, width: 20, height: 20, rx: 4, fill: '#ea580c' });
         const ic = makeSvg('text', { x: cx, y: cy + 5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 11, 'font-family': 'sans-serif' });
         ic.textContent = '✎';
         g.append(bg, ic);
-        g.addEventListener('click', e => {
-            e.stopPropagation();
+        const editarTexto = () => {
             const novo = prompt('Editar texto:', dec.texto);
             if (novo !== null && novo.trim()) { dec.texto = novo.trim(); marcarAlterado(); renderDecoracoes(); }
+        };
+        g.addEventListener('pointerdown', e => e.stopPropagation());
+        g.addEventListener('click', e => { e.stopPropagation(); editarTexto(); });
+        g.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                editarTexto();
+            }
         });
         return g;
     }
@@ -466,19 +488,64 @@
         } catch (e) { alert(e.message); }
     };
 
-    /* ── tabela lista ── */
+    /* ── cards da lista de mesas ── */
     function renderTabela() {
-        const tbody = document.getElementById('mesas-tbody');
-        if (!tbody) return;
-        if (!mesas.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted">Nenhuma mesa cadastrada.</td></tr>'; return; }
-        tbody.replaceChildren();
+        const lista = document.getElementById('mesas-lista');
+        if (!lista) return;
+        if (!mesas.length) {
+            const vazio = document.createElement('p');
+            vazio.className = 'le-mesa-list-empty';
+            vazio.textContent = 'Nenhuma mesa cadastrada.';
+            lista.replaceChildren(vazio);
+            return;
+        }
+        lista.replaceChildren();
         mesas.forEach(mesa => {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${mesa.numero}</td><td>${mesa.ambiente}</td><td>${mesa.formato}</td><td>${mesa.x}, ${mesa.y}</td><td><span class="badge bg-${mesa.ocupada ? 'danger' : 'success'}">${mesa.status}</span></td><td></td>`;
-            const td = tr.lastElementChild;
-            const be = document.createElement('button'); be.type = 'button'; be.className = 'btn btn-sm btn-outline-primary me-1'; be.innerHTML = '<i class="bi bi-pencil"></i>'; be.addEventListener('click', () => abrirModalMesa(mesa));
-            const bd = document.createElement('button'); bd.type = 'button'; bd.className = 'btn btn-sm btn-outline-danger'; bd.innerHTML = '<i class="bi bi-trash"></i>'; bd.addEventListener('click', () => excluirMesa(mesa.id));
-            td.append(be, bd); tbody.appendChild(tr);
+            const card = document.createElement('article');
+            card.className = 'le-mesa-card';
+
+            const cabecalho = document.createElement('div');
+            cabecalho.className = 'le-mesa-card-header';
+            const titulo = document.createElement('h6');
+            titulo.className = 'le-mesa-card-title';
+            titulo.textContent = `Mesa ${mesa.numero}`;
+            const status = document.createElement('span');
+            status.className = `le-mesa-card-status ${mesa.ocupada ? 'le-mesa-card-status--ocupada' : 'le-mesa-card-status--livre'}`;
+            status.textContent = mesa.status;
+            cabecalho.append(titulo, status);
+
+            const detalhes = document.createElement('div');
+            detalhes.className = 'le-mesa-card-details';
+            [
+                ['Ambiente', mesa.ambiente],
+                ['Formato', mesa.formato],
+                ['Posição', `${mesa.x}, ${mesa.y}`]
+            ].forEach(([rotulo, valor]) => {
+                const item = document.createElement('p');
+                const label = document.createElement('span');
+                label.textContent = `${rotulo}: `;
+                const dado = document.createElement('strong');
+                dado.textContent = valor;
+                item.append(label, dado);
+                detalhes.appendChild(item);
+            });
+
+            const acoes = document.createElement('div');
+            acoes.className = 'le-mesa-card-actions';
+            const editar = document.createElement('button');
+            editar.type = 'button';
+            editar.className = 'btn btn-sm btn-outline-primary';
+            editar.innerHTML = '<i class="bi bi-pencil" aria-hidden="true"></i> Editar';
+            editar.addEventListener('click', () => abrirModalMesa(mesa));
+            const excluir = document.createElement('button');
+            excluir.type = 'button';
+            excluir.className = 'btn btn-sm btn-outline-danger';
+            excluir.innerHTML = '<i class="bi bi-trash" aria-hidden="true"></i> Excluir';
+            excluir.addEventListener('click', () => excluirMesa(mesa.id));
+            acoes.append(editar, excluir);
+
+            card.append(cabecalho, detalhes, acoes);
+            lista.appendChild(card);
         });
     }
 

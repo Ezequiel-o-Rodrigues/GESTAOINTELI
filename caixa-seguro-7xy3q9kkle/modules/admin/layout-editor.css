@@ -112,10 +112,143 @@
 .le-dec-linha:hover { stroke-opacity: 0.6; }
 .le-dec-texto:hover  { opacity: 0.7; }
 
+.le-svg .le-dec-action {
+    pointer-events: all;
+    cursor: pointer;
+}
+
+.le-svg .le-dec-action > * {
+    pointer-events: none;
+}
+
+.le-dec-action:focus rect {
+    stroke: #0f172a;
+    stroke-width: 2;
+}
+
 /* handle de esticar */
 .le-handle {
     cursor: nwse-resize;
     pointer-events: all;
+}
+
+/* Lista de mesas */
+.le-mesa-list-wrap {
+    padding: 20px 24px 24px;
+}
+
+.le-mesa-list-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.le-mesa-list-heading h6 {
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.le-mesa-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    gap: 12px;
+}
+
+.le-mesa-list-empty {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 22px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    color: #64748b;
+    text-align: center;
+}
+
+.le-mesa-card {
+    min-width: 0;
+    padding: 15px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.le-mesa-card-header,
+.le-mesa-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.le-mesa-card-title {
+    overflow: hidden;
+    margin: 0;
+    color: #0f172a;
+    font-size: 1rem;
+    font-weight: 750;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.le-mesa-card-status {
+    flex: 0 0 auto;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.le-mesa-card-status--livre {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.le-mesa-card-status--ocupada {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.le-mesa-card-details {
+    margin: 13px 0;
+    color: #64748b;
+    font-size: 0.82rem;
+}
+
+.le-mesa-card-details p {
+    overflow: hidden;
+    margin: 4px 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.le-mesa-card-details strong {
+    color: #334155;
+    font-weight: 600;
+}
+
+.le-mesa-card-actions {
+    justify-content: flex-start;
+    padding-top: 11px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.le-mesa-card-actions .btn {
+    flex: 1;
+}
+
+@media (max-width: 575px) {
+    .le-mesa-list-wrap {
+        padding: 16px;
+    }
+
+    .le-mesa-list-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+    }
 }
 
 /* grupo de ferramentas */
@@ -296,4 +429,42 @@ html.dark-theme .le-mesa--livre {
 html.dark-theme .le-mesa--ocupada {
     background: #3b2028;
     color: #fecaca;
+}
+
+html.dark-theme .le-mesa-list-heading h6,
+html.dark-theme .le-mesa-card-title {
+    color: #e2e8f0;
+}
+
+html.dark-theme .le-mesa-card,
+html.dark-theme .le-mesa-list-empty {
+    border-color: #334155;
+    background: #172033;
+}
+
+html.dark-theme .le-mesa-list-empty,
+html.dark-theme .le-mesa-card-details {
+    color: #94a3b8;
+}
+
+html.dark-theme .le-mesa-card-details strong {
+    color: #cbd5e1;
+}
+
+html.dark-theme .le-mesa-card-actions {
+    border-color: #334155;
+}
+
+html.dark-theme .le-mesa-card-status--livre {
+    background: #17352b;
+    color: #bbf7d0;
+}
+
+html.dark-theme .le-mesa-card-status--ocupada {
+    background: #3b2028;
+    color: #fecaca;
+}
+
+html.dark-theme .le-dec-action:focus rect {
+    stroke: #f8fafc;
 }
