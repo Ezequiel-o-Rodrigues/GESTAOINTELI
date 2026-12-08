@@ -271,6 +271,27 @@ try {
     if (!$orderColumnsReady || (int) $stmt->fetchColumn() !== 4) {
         rejeitarPedidoOnline(503, 'O checkout ainda está sendo preparado. Tente novamente mais tarde.');
     }
+    $stmt = $db->prepare(
+        'SELECT COUNT(DISTINCT CONCAT(TABLE_NAME, CHAR(0), COLUMN_NAME))
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND ((TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?))
+             OR (TABLE_NAME = ? AND COLUMN_NAME = ?)
+             OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
+             OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
+             OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?, ?)))'
+    );
+    $stmt->execute([
+        'pedidos_online', 'comanda_id', 'operador_status_id', 'aceito_em',
+        'comandas', 'origem',
+        'itens_comanda', 'nome_produto_delivery_snapshot', 'observacoes_delivery',
+        'categorias', 'setor_producao', 'destino_impressao_id',
+        'itens_comanda', 'setor_producao_snapshot', 'destino_impressao_snapshot',
+        'producao_impresso_em', 'producao_cancelamento_impresso_em'
+    ]);
+    if ((int) $stmt->fetchColumn() !== 12) {
+        rejeitarPedidoOnline(503, 'A integração operacional com o caixa ainda está sendo preparada.');
+    }
 
     $db->beginTransaction();
     $stmt = $db->prepare(

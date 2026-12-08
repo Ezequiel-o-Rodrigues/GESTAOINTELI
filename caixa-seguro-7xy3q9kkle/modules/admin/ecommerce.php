@@ -20,6 +20,8 @@ $products = [];
 $deliveryAreas = [];
 $deliveryAddons = [];
 $checkoutSchemaReady = false;
+$deliveryOperationsSchemaReady = false;
+$deliveryCheckoutEnabled = false;
 
 try {
     $database = new Database();
@@ -45,6 +47,27 @@ try {
     $schemaReady = $schemaReady && (int) $stmt->fetchColumn() > 0;
     $stmt->execute(['produto_delivery_adicionais']);
     $checkoutSchemaReady = (int) $stmt->fetchColumn() > 0;
+    if ($checkoutSchemaReady) {
+        $stmt = $db->prepare(
+            'SELECT COUNT(DISTINCT CONCAT(TABLE_NAME, CHAR(0), COLUMN_NAME))
+             FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND ((TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?))
+                 OR (TABLE_NAME = ? AND COLUMN_NAME = ?)
+                 OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
+                 OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
+                 OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?, ?)))'
+        );
+        $stmt->execute([
+            'pedidos_online', 'comanda_id', 'operador_status_id', 'aceito_em',
+            'comandas', 'origem',
+            'itens_comanda', 'nome_produto_delivery_snapshot', 'observacoes_delivery',
+            'categorias', 'setor_producao', 'destino_impressao_id',
+            'itens_comanda', 'setor_producao_snapshot', 'destino_impressao_snapshot',
+            'producao_impresso_em', 'producao_cancelamento_impresso_em'
+        ]);
+        $deliveryOperationsSchemaReady = (int) $stmt->fetchColumn() === 12;
+    }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $csrfToken = $_POST['csrf_token'] ?? '';
@@ -107,6 +130,47 @@ try {
             $stmt->execute(['delivery_horario_fim', $end, 'Horário final de funcionamento do delivery']);
             $db->commit();
             $_SESSION['ecommerce_sucesso'] = 'Horário de delivery salvo.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'save_delivery_checkout') {
+            if (!$checkoutSchemaReady || !$deliveryOperationsSchemaReady) {
+                throw new RuntimeException('Execute as migrações do delivery e da integração operacional antes de liberar a loja.');
+            }
+            $enabled = isset($_POST['delivery_checkout_enabled']) ? '1' : '0';
+            if ($enabled === '1') {
+                $stmt = $db->prepare(
+                    "SELECT valor FROM configuracoes_sistema WHERE chave = 'delivery_whatsapp_number'"
+                );
+                $stmt->execute();
+                $number = (string) $stmt->fetchColumn();
+                if (!preg_match('/^55\d{10,11}$/', $number)) {
+                    throw new RuntimeException('Configure primeiro o WhatsApp do restaurante.');
+                }
+                $activeAreas = (int) $db->query(
+                    'SELECT COUNT(*) FROM delivery_areas WHERE ativo = 1'
+                )->fetchColumn();
+                $activeProducts = (int) $db->query(
+                    'SELECT COUNT(*) FROM produtos WHERE ativo = 1 AND disponivel_delivery = 1'
+                )->fetchColumn();
+                if ($activeAreas < 1 || $activeProducts < 1) {
+                    throw new RuntimeException('Cadastre ao menos um bairro ativo e habilite produtos para delivery antes de liberar a loja.');
+                }
+            }
+            $stmt = $db->prepare(
+                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
+            );
+            $stmt->execute([
+                'delivery_checkout_enabled',
+                $enabled,
+                'Habilita a gravação de pedidos de delivery após integração operacional com o caixa'
+            ]);
+            $_SESSION['ecommerce_sucesso'] = $enabled === '1'
+                ? 'Recebimento de pedidos online ativado.'
+                : 'Recebimento de pedidos online desativado.';
             header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
             exit;
         }
@@ -265,6 +329,11 @@ try {
                 $deliveryEnd = $value;
             }
         }
+        $stmt = $db->prepare(
+            "SELECT valor FROM configuracoes_sistema WHERE chave = 'delivery_checkout_enabled'"
+        );
+        $stmt->execute();
+        $deliveryCheckoutEnabled = $stmt->fetchColumn() === '1';
 
         $deliveryAreas = $db->query(
             'SELECT id, bairro, taxa_entrega, ativo FROM delivery_areas ORDER BY bairro'
@@ -371,6 +440,30 @@ require_once __DIR__ . '/../../includes/header.php';
                         </button>
                     </div>
                 </form>
+            </div>
+        </section>
+
+        <section class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title"><i class="bi bi-toggle-on" aria-hidden="true"></i> Recebimento de pedidos online</h2>
+                <?php if (!$checkoutSchemaReady || !$deliveryOperationsSchemaReady): ?>
+                    <p class="alert alert-warning mb-0">Execute as migrações do checkout e da integração operacional antes de ativar o recebimento.</p>
+                <?php else: ?>
+                    <p class="text-muted">Pedidos confirmados nesta tela criam uma comanda aberta, reservam o estoque e ficam disponíveis no fluxo de produção do caixa.</p>
+                    <form method="POST" class="d-flex flex-wrap align-items-center gap-3">
+                        <input type="hidden" name="action" value="save_delivery_checkout">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" id="deliveryCheckoutEnabled" type="checkbox"
+                                   name="delivery_checkout_enabled" value="1"
+                                   <?= $deliveryCheckoutEnabled ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="deliveryCheckoutEnabled">
+                                <?= $deliveryCheckoutEnabled ? 'Loja recebendo pedidos' : 'Loja pausada' ?>
+                            </label>
+                        </div>
+                        <button class="btn btn-primary" type="submit">Salvar estado da loja</button>
+                    </form>
+                <?php endif; ?>
             </div>
         </section>
 

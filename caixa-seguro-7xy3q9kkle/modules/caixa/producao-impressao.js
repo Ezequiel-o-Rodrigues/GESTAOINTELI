@@ -21,6 +21,12 @@ window.producaoImpressao = {
             linha.className = 'item';
             linha.textContent = `${item.tipo === 'cancelamento' ? 'CANCELAR · ' : ''}${item.quantidade}x ${item.nome}`;
             lista.appendChild(linha);
+            if (item.observacoes) {
+                const observacoes = documento.createElement('p');
+                observacoes.className = 'item';
+                observacoes.textContent = `   ${item.observacoes}`;
+                lista.appendChild(observacoes);
+            }
         });
         documento.body.append(titulo, detalhes, separador, lista);
 

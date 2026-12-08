@@ -367,6 +367,9 @@ function gerarConteudoComprovante(array $comanda, array $itens) {
         for ($i = 1; $i < count($nome_linhas); $i++) {
             $linhas[] = "     " . $nome_linhas[$i];
         }
+        if (!empty($item['observacoes_delivery'])) {
+            $linhas[] = "     " . $item['observacoes_delivery'];
+        }
         
         $linhas[] = ""; // Linha em branco
     }

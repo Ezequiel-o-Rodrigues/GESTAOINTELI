@@ -24,17 +24,19 @@ try {
     $database = new Database();
     $db = $database->getConnection();
     
-    $stmt = $db->prepare("SELECT id FROM comandas WHERE id = ? AND status = 'aberta'");
+    $stmt = $db->prepare("SELECT id, origem FROM comandas WHERE id = ? AND status = 'aberta'");
     $stmt->execute([(int) $comandaId]);
-    if (!$stmt->fetch(PDO::FETCH_ASSOC)) {
+    $comanda = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$comanda) {
         http_response_code(404);
         echo json_encode(['success' => false, 'message' => 'Comanda aberta não encontrada.'], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
     $query = "SELECT ic.id, ic.comanda_id, ic.produto_id, ic.quantidade, ic.subtotal,
+                     ic.observacoes_delivery,
                      COALESCE(ic.usuario_lancamento_nome_snapshot, ic.garcom_nome, u.nome) AS garcom_nome,
-                     p.nome as nome_produto
+                     COALESCE(ic.nome_produto_delivery_snapshot, p.nome) AS nome_produto
               FROM itens_comanda ic 
               JOIN produtos p ON ic.produto_id = p.id 
               LEFT JOIN usuarios u ON u.id = ic.garcom_usuario_id
@@ -42,6 +44,13 @@ try {
     $stmt = $db->prepare($query);
     $stmt->execute([(int) $comandaId]);
     $itens = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $stmt = $db->prepare(
+        'SELECT id, descricao, quantidade, valor, subtotal
+         FROM itens_livres WHERE comanda_id = ? ORDER BY id'
+    );
+    $stmt->execute([(int) $comandaId]);
+    $itensLivres = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     $stmt = $db->prepare(
         'SELECT
@@ -56,7 +65,9 @@ try {
 
     echo json_encode([
         'success' => true,
+        'comanda_origem' => (string) ($comanda['origem'] ?? 'caixa'),
         'itens' => $itens,
+        'itens_livres' => $itensLivres,
         'valor_total' => $valorTotal,
         'taxa_gorjeta' => $taxaGorjeta,
         'total_a_pagar' => round($valorTotal + $taxaGorjeta, 2)

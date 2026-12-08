@@ -2,7 +2,9 @@
 function buscarItensComprovante(PDO $db, int $comandaId): array
 {
     $stmt = $db->prepare(
-        'SELECT p.nome AS descricao, ic.quantidade, ic.preco_unitario, ic.subtotal, \'catalogo\' AS tipo
+        'SELECT COALESCE(ic.nome_produto_delivery_snapshot, p.nome) AS descricao,
+                ic.observacoes_delivery, ic.quantidade, ic.preco_unitario, ic.subtotal,
+                \'catalogo\' AS tipo
          FROM itens_comanda ic
          LEFT JOIN produtos p ON p.id = ic.produto_id
          WHERE ic.comanda_id = ? AND ic.cancelado_em IS NULL

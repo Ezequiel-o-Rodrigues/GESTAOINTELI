@@ -24,6 +24,7 @@ $endpointRoles = [
     'itens_comanda.php' => ['admin', 'caixa'],
     'marcar_perda_visualizada.php' => ['admin', 'caixa', 'estoque'],
     'mapa_mesas.php'    => ['admin', 'caixa', 'garcom'],
+    'pedidos_delivery.php' => ['admin', 'caixa'],
     'salvar_mesa.php'   => ['admin'],
     'salvar_layout.php' => ['admin'],
     'deletar_mesa.php'  => ['admin'],

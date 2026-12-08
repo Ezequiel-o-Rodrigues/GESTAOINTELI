@@ -25,12 +25,19 @@ try {
     $db = $database->getConnection();
     $db->beginTransaction();
 
-    $stmt = $db->prepare("SELECT id FROM comandas WHERE id = ? AND status = 'aberta' FOR UPDATE");
+    $stmt = $db->prepare("SELECT id, origem FROM comandas WHERE id = ? AND status = 'aberta' FOR UPDATE");
     $stmt->execute([(int) $comandaId]);
-    if (!$stmt->fetch(PDO::FETCH_ASSOC)) {
+    $comanda = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$comanda) {
         $db->rollBack();
         http_response_code(404);
         echo json_encode(['success' => false, 'message' => 'Comanda aberta não encontrada.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($comanda['origem'] === 'delivery_online') {
+        $db->rollBack();
+        http_response_code(409);
+        echo json_encode(['success' => false, 'message' => 'Os itens de um pedido online confirmado não podem ser alterados no caixa.'], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

@@ -23,7 +23,7 @@ try {
             responderItensGarcom(400, ['success' => false, 'message' => 'Comanda inválida.']);
         }
         $stmt = $db->prepare(
-            "SELECT id FROM comandas WHERE id = ? AND status = 'aberta'"
+            "SELECT id FROM comandas WHERE id = ? AND status = 'aberta' AND COALESCE(origem, '') <> 'delivery_online'"
         );
         $stmt->execute([(int) $comandaId]);
         if (!$stmt->fetch(PDO::FETCH_ASSOC)) {

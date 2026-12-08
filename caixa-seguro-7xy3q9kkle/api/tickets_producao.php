@@ -33,11 +33,14 @@ try {
         }
 
         $stmt = $db->prepare(
-            "SELECT id, produto_id, quantidade, nome_produto, destino_impressao_snapshot,
+            "SELECT id, produto_id, quantidade, nome_produto, observacoes_delivery,
+                    destino_impressao_snapshot,
                     destino_impressao_nome,
                     cancelado_em, producao_impresso_em, producao_cancelamento_impresso_em
              FROM (
-                 SELECT ic.id, ic.produto_id, ic.quantidade, p.nome AS nome_produto,
+                 SELECT ic.id, ic.produto_id, ic.quantidade,
+                        COALESCE(ic.nome_produto_delivery_snapshot, p.nome) AS nome_produto,
+                        ic.observacoes_delivery,
                         ic.destino_impressao_snapshot, d.nome AS destino_impressao_nome,
                         ic.cancelado_em,
                         ic.producao_impresso_em, ic.producao_cancelamento_impresso_em
@@ -70,6 +73,7 @@ try {
                 'id' => (int) $item['id'],
                 'nome' => (string) $item['nome_produto'],
                 'quantidade' => (int) $item['quantidade'],
+                'observacoes' => (string) ($item['observacoes_delivery'] ?? ''),
                 'tipo' => $cancelamento ? 'cancelamento' : 'preparo'
             ];
         }

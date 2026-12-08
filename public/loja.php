@@ -51,6 +51,7 @@ $addonsPorProduto = [];
 $deliveryAreas = [];
 $deliveryHours = ['18:00', '23:00'];
 $checkoutSchemaReady = false;
+$deliveryOperationsReady = false;
 $checkoutOperationalReady = false;
 $restaurantNumberReady = false;
 $deliveryIsOpen = false;
@@ -94,6 +95,25 @@ try {
     );
     $stmt->execute(['produto_delivery_adicionais']);
     $checkoutSchemaReady = $hasOrderColumns && (int) $stmt->fetchColumn() > 0;
+    $stmt = $db->prepare(
+        'SELECT COUNT(DISTINCT CONCAT(TABLE_NAME, CHAR(0), COLUMN_NAME))
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND ((TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?))
+             OR (TABLE_NAME = ? AND COLUMN_NAME = ?)
+             OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
+             OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
+             OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?, ?)))'
+    );
+    $stmt->execute([
+        'pedidos_online', 'comanda_id', 'operador_status_id', 'aceito_em',
+        'comandas', 'origem',
+        'itens_comanda', 'nome_produto_delivery_snapshot', 'observacoes_delivery',
+        'categorias', 'setor_producao', 'destino_impressao_id',
+        'itens_comanda', 'setor_producao_snapshot', 'destino_impressao_snapshot',
+        'producao_impresso_em', 'producao_cancelamento_impresso_em'
+    ]);
+    $deliveryOperationsReady = (int) $stmt->fetchColumn() === 12;
 
     $deliveryAreas = $db->query(
         'SELECT id, bairro, taxa_entrega FROM delivery_areas WHERE ativo = 1 ORDER BY bairro'
@@ -152,6 +172,7 @@ foreach ($produtos as $produto) {
 
 $checkoutEnabled = !$erroLoja
     && $checkoutSchemaReady
+    && $deliveryOperationsReady
     && $checkoutOperationalReady
     && $restaurantNumberReady
     && $deliveryIsOpen
@@ -202,8 +223,10 @@ $publicStoreConfig = [
         <?php else: ?>
             <?php if (!$checkoutSchemaReady): ?>
                 <p class="store-status store-status--warning" role="status">O checkout está sendo preparado. A finalização online estará disponível em breve.</p>
+            <?php elseif (!$deliveryOperationsReady): ?>
+                <p class="store-status store-status--warning" role="status">A integração com o caixa está sendo instalada. Os pedidos serão liberados após essa etapa.</p>
             <?php elseif (!$checkoutOperationalReady): ?>
-                <p class="store-status store-status--warning" role="status">A loja está sendo integrada à operação do caixa. Os pedidos online serão liberados após essa etapa.</p>
+                <p class="store-status store-status--warning" role="status">O restaurante ainda não ativou o recebimento de pedidos online.</p>
             <?php elseif (!$restaurantNumberReady): ?>
                 <p class="store-status store-status--warning" role="status">A loja ainda não está configurada para receber pedidos. Entre em contato com o restaurante.</p>
             <?php elseif (!$deliveryIsOpen): ?>

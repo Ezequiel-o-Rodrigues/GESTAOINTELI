@@ -620,6 +620,9 @@ try {
             <button type="button" class="btn btn-orders" id="toggle-open-orders" aria-expanded="false" aria-controls="open-orders-panel">
                 <i class="bi bi-list-ul" aria-hidden="true"></i> Comandas
             </button>
+            <a class="btn btn-orders" href="<?= htmlspecialchars(PathConfig::modules('caixa/pedidos_delivery.php'), ENT_QUOTES, 'UTF-8') ?>">
+                <i class="bi bi-bicycle" aria-hidden="true"></i> Pedidos delivery
+            </a>
             <?php if ($usar_mapa_mesas_caixa): ?>
             <button type="button" class="btn btn-orders" id="toggle-mesas-map" aria-expanded="false" aria-controls="mapas-mesas-panel">
                 <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Mesas

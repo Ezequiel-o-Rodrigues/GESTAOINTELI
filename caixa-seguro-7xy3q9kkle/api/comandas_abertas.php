@@ -16,7 +16,7 @@ try {
     $db = $database->getConnection();
     $configTaxa = obterConfiguracaoTaxaServico($db);
     $stmt = $db->prepare(
-        "SELECT c.id, c.cliente_nome, c.mesa_numero,
+        "SELECT c.id, c.cliente_nome, c.mesa_numero, c.origem,
                 c.titular_usuario_id,
                 c.usuario_abertura_id, c.garcom_usuario_id, c.turno_caixa_id,
                 COALESCE(c.usuario_abertura_perfil_snapshot, u_abertura.perfil) AS perfil_abertura,

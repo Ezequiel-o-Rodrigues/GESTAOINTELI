@@ -9,6 +9,7 @@ if (window.CaixaSystemAlreadyLoaded) {
     constructor() {
         this.comandaAtual = null;
         this.itensComanda = [];
+        this.itensLivresComanda = [];
         this.totalComanda = 0;
         this.taxaGorjeta = 0;
         this.totalAPagar = 0;
@@ -726,6 +727,7 @@ if (window.CaixaSystemAlreadyLoaded) {
                 }
 
                 this.itensComanda = [];
+                this.itensLivresComanda = [];
                 this.totalComanda = 0;
                 this.taxaGorjeta = 0;
                 this.totalAPagar = 0;
@@ -761,6 +763,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             if (response.ok && data.success && Number(data.comanda_id) > 0) {
                 this.comandaAtual = { id: Number(data.comanda_id) };
                 this.itensComanda = [];
+                this.itensLivresComanda = [];
                 this.totalComanda = 0;
                 this.taxaGorjeta = 0;
                 this.totalAPagar = 0;
@@ -783,6 +786,10 @@ if (window.CaixaSystemAlreadyLoaded) {
     async adicionarItem(produtoId, quantidade = 1) {
         if (!this.comandaAtual) {
             this.mostrarToast('Selecione uma comanda aberta ou crie uma nova antes de adicionar produtos.', 'warning');
+            return;
+        }
+        if (this.comandaAtual.origem === 'delivery_online') {
+            this.mostrarToast('Os itens de um pedido online confirmado não podem ser alterados no caixa.', 'warning');
             return;
         }
         
@@ -849,6 +856,8 @@ if (window.CaixaSystemAlreadyLoaded) {
                 this.itensComanda = [];
                 console.warn('Formato inesperado na resposta de itens:', data);
             }
+            this.itensLivresComanda = Array.isArray(data.itens_livres) ? data.itens_livres : [];
+            if (this.comandaAtual) this.comandaAtual.origem = data.comanda_origem || 'caixa';
             this.totalComanda = Number(data.valor_total);
             this.taxaGorjeta = Number(data.taxa_gorjeta);
             this.totalAPagar = Number(data.total_a_pagar);
@@ -861,6 +870,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         } catch (error) {
             console.error('Erro ao carregar itens:', error);
             this.itensComanda = [];
+            this.itensLivresComanda = [];
             this.atualizarListaItens();
             throw error;
         }
@@ -869,6 +879,7 @@ if (window.CaixaSystemAlreadyLoaded) {
     async abrirComandaSelecionada(comanda) {
         const comandaAnterior = this.comandaAtual;
         const itensAnteriores = this.itensComanda;
+        const itensLivresAnteriores = this.itensLivresComanda;
         const totalAnterior = this.totalComanda;
         const gorjetaAnterior = this.taxaGorjeta;
         const totalAPagarAnterior = this.totalAPagar;
@@ -876,10 +887,12 @@ if (window.CaixaSystemAlreadyLoaded) {
             id: Number(comanda.id),
             cliente_nome: comanda.cliente_nome || '',
             mesa_numero: comanda.mesa_numero || '',
+            origem: comanda.origem || 'caixa',
             titular_usuario_id: comanda.titular_usuario_id || null,
             titular_nome: comanda.titular_nome || ''
         };
         this.itensComanda = [];
+        this.itensLivresComanda = [];
         this.totalComanda = 0;
         this.taxaGorjeta = 0;
         this.totalAPagar = 0;
@@ -889,6 +902,7 @@ if (window.CaixaSystemAlreadyLoaded) {
         } catch (error) {
             this.comandaAtual = comandaAnterior;
             this.itensComanda = itensAnteriores;
+            this.itensLivresComanda = itensLivresAnteriores;
             this.totalComanda = totalAnterior;
             this.taxaGorjeta = gorjetaAnterior;
             this.totalAPagar = totalAPagarAnterior;
@@ -936,6 +950,23 @@ if (window.CaixaSystemAlreadyLoaded) {
                 console.error('Erro ao renderizar item:', index, item, e);
             }
         });
+        (this.itensLivresComanda || []).forEach((item) => {
+            const itemEl = document.createElement('div');
+            itemEl.className = container === containerHorizontal
+                ? 'item-comanda-horizontal item-livre-comanda'
+                : 'item-comanda item-livre-comanda';
+            const description = document.createElement('span');
+            description.className = 'item-nome';
+            description.textContent = item.descricao || 'Item adicional';
+            const quantity = document.createElement('span');
+            quantity.className = 'item-quantidade';
+            quantity.textContent = `${item.quantidade}x`;
+            const subtotal = document.createElement('span');
+            subtotal.className = container === containerHorizontal ? 'item-preco' : 'item-subtotal';
+            subtotal.textContent = `R$ ${Number(item.subtotal || 0).toFixed(2)}`;
+            itemEl.append(description, quantity, subtotal);
+            container.appendChild(itemEl);
+        });
         
         console.log('Lista de itens atualizada com sucesso');
     }
@@ -945,21 +976,30 @@ if (window.CaixaSystemAlreadyLoaded) {
         div.className = 'item-comanda';
         // Aceitar tanto 'nome_produto' quanto 'nome'
         const nomeProduto = item.nome_produto || item.nome || 'Produto';
+        const isDelivery = this.comandaAtual?.origem === 'delivery_online';
         div.innerHTML = `
             <div class="item-info">
                 <span class="item-nome">${this.escapeHtml(nomeProduto)}</span>
                 <span class="item-quantidade">${item.quantidade}x</span>
                 <span class="item-subtotal">R$ ${parseFloat(item.subtotal).toFixed(2)}</span>
             </div>
-            <button class="btn-remover-item" data-item-id="${item.id}" type="button" aria-label="Remover ${this.escapeHtml(nomeProduto)}">
+            ${isDelivery ? '' : `<button class="btn-remover-item" data-item-id="${item.id}" type="button" aria-label="Remover ${this.escapeHtml(nomeProduto)}">
                 <i class="bi bi-trash" aria-hidden="true"></i>
                 Remover
-            </button>
+            </button>`}
         `;
+        if (item.observacoes_delivery) {
+            const note = document.createElement('span');
+            note.className = 'item-delivery-note';
+            note.textContent = item.observacoes_delivery;
+            div.querySelector('.item-info').appendChild(note);
+        }
         
-        div.querySelector('.btn-remover-item').addEventListener('click', () => {
-            this.removerItem(item.id);
-        });
+        if (!isDelivery) {
+            div.querySelector('.btn-remover-item').addEventListener('click', () => {
+                this.removerItem(item.id);
+            });
+        }
         
         return div;
     }
@@ -970,15 +1010,22 @@ if (window.CaixaSystemAlreadyLoaded) {
         // Aceitar tanto 'nome_produto' quanto 'nome'
         const nomeProduto = item.nome_produto || item.nome || 'Produto';
         const preco = item.subtotal ? parseFloat(item.subtotal).toFixed(2) : '0.00';
+        const isDelivery = this.comandaAtual?.origem === 'delivery_online';
         
         div.innerHTML = `
             <span class="item-nome">${this.escapeHtml(nomeProduto)}</span>
-            <span class="item-quantidade" data-item-id="${item.id}" title="Clique para alterar quantidade">${item.quantidade}</span>
+            <span class="item-quantidade" ${isDelivery ? '' : `data-item-id="${item.id}" title="Clique para alterar quantidade"`}>${item.quantidade}</span>
             <span class="item-preco">R$ ${preco}</span>
-            <button class="btn-remover" data-item-id="${item.id}" type="button" aria-label="Remover ${this.escapeHtml(nomeProduto)}">
+            ${isDelivery ? '' : `<button class="btn-remover" data-item-id="${item.id}" type="button" aria-label="Remover ${this.escapeHtml(nomeProduto)}">
                 <i class="bi bi-trash" aria-hidden="true"></i> Remover
-            </button>
+            </button>`}
         `;
+        if (item.observacoes_delivery) {
+            const note = document.createElement('span');
+            note.className = 'item-delivery-note';
+            note.textContent = item.observacoes_delivery;
+            div.appendChild(note);
+        }
         
         const btnRemover = div.querySelector('.btn-remover');
         if (btnRemover) {
@@ -989,7 +1036,7 @@ if (window.CaixaSystemAlreadyLoaded) {
             });
         }
         
-        const quantidadeSpan = div.querySelector('.item-quantidade');
+        const quantidadeSpan = isDelivery ? null : div.querySelector('.item-quantidade');
         if (quantidadeSpan) {
             quantidadeSpan.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -1408,6 +1455,7 @@ if (window.CaixaSystemAlreadyLoaded) {
     limparComanda() {
         this.comandaAtual = null;
         this.itensComanda = [];
+        this.itensLivresComanda = [];
         this.totalComanda = 0;
         this.taxaGorjeta = 0;
         this.totalAPagar = 0;

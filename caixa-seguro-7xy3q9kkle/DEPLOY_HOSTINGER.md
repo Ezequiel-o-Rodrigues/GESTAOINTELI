@@ -272,9 +272,17 @@ A loja apresenta somente os produtos habilitados. O cardápio de mesa e seus ite
 
 Depois da migração inicial, faça outro backup e execute `migracao_ecommerce_checkout.sql`. Ela adiciona adicionais pagos vinculados a produtos, uma chave de idempotência para evitar pedidos duplicados e a configuração `delivery_checkout_enabled`, que permanece desativada por padrão. O módulo **Administração > Delivery online** permite cadastrar adicionais com preço próprio.
 
-O checkout valida novamente produtos, adicionais, estoque, bairro, taxa, horário e forma de pagamento no servidor. Registra o pedido e os snapshots de preço em uma transação antes de abrir o WhatsApp. O pedido fica como `AGUARDANDO_CONFIRMACAO`; a loja não deve ser liberada para pedidos reais até a próxima etapa integrar a fila de pedidos ao caixa. Não altere `delivery_checkout_enabled` para `1` antes dessa integração.
+O checkout valida novamente produtos, adicionais, estoque, bairro, taxa, horário e forma de pagamento no servidor. Registra o pedido e os snapshots de preço em uma transação antes de abrir o WhatsApp. O pedido fica como `AGUARDANDO_CONFIRMACAO`; `delivery_checkout_enabled` permanece desativado até a instalação da integração operacional descrita abaixo.
 
 O checkout atual é como visitante e não busca endereço anterior apenas pelo telefone. A consulta de pedidos anteriores exige uma forma de verificação do cliente, que será definida separadamente para evitar expor dados pessoais.
+
+### Integração ao caixa e à produção
+
+Faça backup e execute `migracao_ecommerce_operacao.sql` depois de `migracao_fluxos_operacionais_restaurante.sql` e `migracao_impressoras_rede.sql`. Essas migrações anteriores fornecem os destinos de impressão usados pelos tickets; confira a configuração de **Administração > Impressoras** para que as categorias tenham destinos ativos.
+
+Em **Administração > Delivery online**, ative **Recebimento de pedidos online** somente depois de validar telefone, horário, bairros e produtos. No caixa, abra **Pedidos delivery**: a lista atualiza a cada 15 segundos e permite confirmar/recusar pedidos, marcar preparo/pronto/saída/entrega e ativar um alerta sonoro. Confirmar cria uma comanda aberta vinculada ao pedido e reserva os itens no estoque; essa comanda aparece na lista normal do caixa.
+
+Para enviar os itens à cozinha, selecione a comanda no caixa e use **Tickets de produção**. A impressão continua sendo iniciada e confirmada pelo operador no navegador. O estoque é efetivamente baixado quando a comanda é finalizada com o pagamento, seguindo o fluxo normal do PDV. Atualizações automáticas para o WhatsApp do cliente ainda exigem integração com uma API de mensagens.
 
 ## Custo opcional de produto nos relatórios
 

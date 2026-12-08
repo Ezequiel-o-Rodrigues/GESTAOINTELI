@@ -62,6 +62,9 @@ function buscarUsuarioAuditoria(PDO $db, int $usuarioId): array
 function usuarioGeraTaxaServico(string $perfil, bool $caixaAdminHabilitado): bool
 {
     $perfil = strtolower(trim($perfil));
+    if ($perfil === 'delivery_online') {
+        return false;
+    }
     return $caixaAdminHabilitado || !in_array($perfil, ['caixa', 'admin'], true);
 }
 
