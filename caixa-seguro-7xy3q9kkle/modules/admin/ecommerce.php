@@ -18,6 +18,8 @@ $deliveryStart = '18:00';
 $deliveryEnd = '23:00';
 $products = [];
 $deliveryAreas = [];
+$deliveryAddons = [];
+$checkoutSchemaReady = false;
 
 try {
     $database = new Database();
@@ -41,6 +43,8 @@ try {
     );
     $stmt->execute(['delivery_areas']);
     $schemaReady = $schemaReady && (int) $stmt->fetchColumn() > 0;
+    $stmt->execute(['produto_delivery_adicionais']);
+    $checkoutSchemaReady = (int) $stmt->fetchColumn() > 0;
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $csrfToken = $_POST['csrf_token'] ?? '';
@@ -52,6 +56,11 @@ try {
         }
 
         $action = $_POST['action'] ?? '';
+        if (in_array($action, ['create_delivery_addon', 'save_delivery_addon'], true)
+            && !$checkoutSchemaReady) {
+            throw new RuntimeException('Execute migracao_ecommerce_checkout.sql para configurar adicionais do delivery.');
+        }
+
         if ($action === 'save_whatsapp_number') {
             $numberInput = $_POST['whatsapp_number'] ?? null;
             if (!is_string($numberInput)) {
@@ -145,6 +154,64 @@ try {
             exit;
         }
 
+        if ($action === 'create_delivery_addon' || $action === 'save_delivery_addon') {
+            $addonId = null;
+            if ($action === 'save_delivery_addon') {
+                $addonId = filter_var($_POST['addon_id'] ?? null, FILTER_VALIDATE_INT);
+                if (!$addonId || $addonId < 1) {
+                    throw new RuntimeException('Adicional inválido.');
+                }
+            }
+            $productId = filter_var($_POST['produto_id'] ?? null, FILTER_VALIDATE_INT);
+            $addonName = $_POST['nome'] ?? null;
+            $priceInput = $_POST['preco'] ?? null;
+            if (!$productId || $productId < 1 || !is_string($addonName) || !is_string($priceInput)) {
+                throw new RuntimeException('Informe o produto, o nome e o preço do adicional.');
+            }
+            $addonName = trim($addonName);
+            $addonNameLength = preg_match_all('/./us', $addonName);
+            $priceInput = trim($priceInput);
+            if ($addonName === '' || $addonNameLength === false || $addonNameLength > 100
+                || !preg_match('/^\d{1,8}(?:[,.]\d{1,2})?$/', $priceInput)) {
+                throw new RuntimeException('Informe um nome de até 100 caracteres e um preço não negativo com até duas casas decimais.');
+            }
+            $stmt = $db->prepare(
+                'SELECT id FROM produtos
+                 WHERE id = ? AND ativo = 1 AND disponivel_delivery = 1'
+            );
+            $stmt->execute([$productId]);
+            if (!$stmt->fetchColumn()) {
+                throw new RuntimeException('Selecione um produto ativo e habilitado para delivery.');
+            }
+            $price = (float) str_replace(',', '.', $priceInput);
+            $active = isset($_POST['ativo']) ? 1 : 0;
+
+            if ($action === 'create_delivery_addon') {
+                $stmt = $db->prepare(
+                    'INSERT INTO produto_delivery_adicionais (produto_id, nome, preco)
+                     VALUES (?, ?, ?)'
+                );
+                $stmt->execute([$productId, $addonName, $price]);
+            } else {
+                $stmt = $db->prepare(
+                    'UPDATE produto_delivery_adicionais
+                     SET produto_id = ?, nome = ?, preco = ?, ativo = ?
+                     WHERE id = ?'
+                );
+                $stmt->execute([$productId, $addonName, $price, $active, $addonId]);
+                if ($stmt->rowCount() === 0) {
+                    $stmt = $db->prepare('SELECT id FROM produto_delivery_adicionais WHERE id = ?');
+                    $stmt->execute([$addonId]);
+                    if (!$stmt->fetchColumn()) {
+                        throw new RuntimeException('O adicional selecionado não foi encontrado.');
+                    }
+                }
+            }
+            $_SESSION['ecommerce_sucesso'] = 'Adicional salvo.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
         if ($action === 'save_delivery_products') {
             $submittedIds = $_POST['delivery_products'] ?? [];
             if (!is_array($submittedIds)) {
@@ -208,6 +275,14 @@ try {
              WHERE ativo = 1
              ORDER BY nome'
         )->fetchAll(PDO::FETCH_ASSOC);
+        if ($checkoutSchemaReady) {
+            $deliveryAddons = $db->query(
+                'SELECT a.id, a.produto_id, a.nome, a.preco, a.ativo, p.nome AS produto_nome
+                 FROM produto_delivery_adicionais a
+                 INNER JOIN produtos p ON p.id = a.produto_id
+                 ORDER BY p.nome, a.nome'
+            )->fetchAll(PDO::FETCH_ASSOC);
+        }
     }
 } catch (RuntimeException $e) {
     if ($db instanceof PDO && $db->inTransaction()) {
@@ -408,6 +483,110 @@ require_once __DIR__ . '/../../includes/header.php';
                             <i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar disponibilidade
                         </button>
                     </form>
+                <?php endif; ?>
+            </div>
+        </section>
+
+        <section class="card mt-4">
+            <div class="card-body">
+                <h2 class="h5 card-title"><i class="bi bi-plus-circle" aria-hidden="true"></i> Adicionais pagos</h2>
+                <?php if (!$checkoutSchemaReady): ?>
+                    <p class="alert alert-info mb-0">Execute <code>migracao_ecommerce_checkout.sql</code> para cadastrar adicionais com preço próprio.</p>
+                <?php else: ?>
+                    <?php
+                    $deliveryProducts = array_values(array_filter(
+                        $products,
+                        static function (array $product): bool {
+                            return (int) $product['disponivel_delivery'] === 1;
+                        }
+                    ));
+                    ?>
+                    <?php if (!$deliveryProducts): ?>
+                        <p class="alert alert-info mb-0">Habilite produtos para delivery antes de cadastrar adicionais.</p>
+                    <?php else: ?>
+                        <form method="POST" class="row g-3 mb-4">
+                            <input type="hidden" name="action" value="create_delivery_addon">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                            <div class="col-md-5">
+                                <label class="form-label" for="addonProduct">Produto</label>
+                                <select class="form-select" id="addonProduct" name="produto_id" required>
+                                    <?php foreach ($deliveryProducts as $product): ?>
+                                        <option value="<?= (int) $product['id'] ?>"><?= htmlspecialchars($product['nome'], ENT_QUOTES, 'UTF-8') ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="addonName">Adicional</label>
+                                <input class="form-control" id="addonName" name="nome" maxlength="100" required>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label" for="addonPrice">Preço (R$)</label>
+                                <input class="form-control" id="addonPrice" name="preco" inputmode="decimal" placeholder="0,00" required>
+                            </div>
+                            <div class="col-md-1 d-flex align-items-end">
+                                <button class="btn btn-primary w-100" type="submit" aria-label="Adicionar adicional">
+                                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </form>
+                    <?php endif; ?>
+
+                    <?php if ($deliveryAddons): ?>
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead><tr><th>Produto</th><th>Adicional</th><th>Preço (R$)</th><th>Ativo</th><th></th></tr></thead>
+                                <tbody>
+                                    <?php foreach ($deliveryAddons as $addon): ?>
+                                        <tr>
+                                            <td colspan="5">
+                                                <form method="POST" class="row g-2 align-items-center">
+                                                    <input type="hidden" name="action" value="save_delivery_addon">
+                                                    <input type="hidden" name="addon_id" value="<?= (int) $addon['id'] ?>">
+                                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                                                    <div class="col-md-4">
+                                                        <label class="visually-hidden" for="addonProduct<?= (int) $addon['id'] ?>">Produto</label>
+                                                        <select class="form-select" id="addonProduct<?= (int) $addon['id'] ?>" name="produto_id" required>
+                                                            <?php foreach ($deliveryProducts as $product): ?>
+                                                                <option value="<?= (int) $product['id'] ?>" <?= (int) $product['id'] === (int) $addon['produto_id'] ? 'selected' : '' ?>>
+                                                                    <?= htmlspecialchars($product['nome'], ENT_QUOTES, 'UTF-8') ?>
+                                                                </option>
+                                                            <?php endforeach; ?>
+                                                        </select>
+                                                    </div>
+                                                    <div class="col-md-4">
+                                                        <label class="visually-hidden" for="addonName<?= (int) $addon['id'] ?>">Adicional</label>
+                                                        <input class="form-control" id="addonName<?= (int) $addon['id'] ?>" name="nome"
+                                                               maxlength="100" required value="<?= htmlspecialchars($addon['nome'], ENT_QUOTES, 'UTF-8') ?>">
+                                                    </div>
+                                                    <div class="col-md-2">
+                                                        <label class="visually-hidden" for="addonPrice<?= (int) $addon['id'] ?>">Preço</label>
+                                                        <input class="form-control" id="addonPrice<?= (int) $addon['id'] ?>" name="preco"
+                                                               inputmode="decimal" required
+                                                               value="<?= number_format((float) $addon['preco'], 2, ',', '') ?>">
+                                                    </div>
+                                                    <div class="col-md-1">
+                                                        <div class="form-check">
+                                                            <input class="form-check-input" id="addonActive<?= (int) $addon['id'] ?>"
+                                                                   type="checkbox" name="ativo" value="1"
+                                                                   <?= (int) $addon['ativo'] === 1 ? 'checked' : '' ?>>
+                                                            <label class="visually-hidden" for="addonActive<?= (int) $addon['id'] ?>">Adicional ativo</label>
+                                                        </div>
+                                                    </div>
+                                                    <div class="col-md-1">
+                                                        <button class="btn btn-outline-primary w-100" type="submit" aria-label="Salvar adicional">
+                                                            <i class="bi bi-check2" aria-hidden="true"></i>
+                                                        </button>
+                                                    </div>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-muted">Ainda não há adicionais cadastrados.</p>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
         </section>

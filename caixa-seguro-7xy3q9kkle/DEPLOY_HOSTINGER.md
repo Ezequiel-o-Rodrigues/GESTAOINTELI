@@ -266,7 +266,15 @@ O cardápio público existente continua sendo a experiência de consulta para cl
 
 Antes de publicar essa etapa, faça backup e execute `migracao_ecommerce_delivery.sql` no banco do sistema de caixa. A migração cria os snapshots iniciais dos pedidos/itens, as áreas de entrega e adiciona `produtos.disponivel_delivery`, iniciando os produtos como indisponíveis para entrega. Em **Administração > Delivery online**, configure o WhatsApp (+55), horário, bairros/taxas e selecione os produtos que poderão aparecer na loja.
 
-Nesta etapa, a loja apresenta somente os produtos habilitados; carrinho, checkout e gravação de pedidos serão habilitados nas etapas seguintes. Os itens existentes no cardápio de mesa não são alterados.
+A loja apresenta somente os produtos habilitados. O cardápio de mesa e seus itens não são alterados.
+
+### Carrinho e checkout
+
+Depois da migração inicial, faça outro backup e execute `migracao_ecommerce_checkout.sql`. Ela adiciona adicionais pagos vinculados a produtos, uma chave de idempotência para evitar pedidos duplicados e a configuração `delivery_checkout_enabled`, que permanece desativada por padrão. O módulo **Administração > Delivery online** permite cadastrar adicionais com preço próprio.
+
+O checkout valida novamente produtos, adicionais, estoque, bairro, taxa, horário e forma de pagamento no servidor. Registra o pedido e os snapshots de preço em uma transação antes de abrir o WhatsApp. O pedido fica como `AGUARDANDO_CONFIRMACAO`; a loja não deve ser liberada para pedidos reais até a próxima etapa integrar a fila de pedidos ao caixa. Não altere `delivery_checkout_enabled` para `1` antes dessa integração.
+
+O checkout atual é como visitante e não busca endereço anterior apenas pelo telefone. A consulta de pedidos anteriores exige uma forma de verificação do cliente, que será definida separadamente para evitar expor dados pessoais.
 
 ## Custo opcional de produto nos relatórios
 
