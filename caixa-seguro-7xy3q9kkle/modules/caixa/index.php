@@ -587,12 +587,36 @@ try {
         }
     </script>
     <!-- CABEÇALHO -->
-    <div id="react-app" data-screen="cash-header" data-home-url="<?= htmlspecialchars(PathConfig::url('index.php'), ENT_QUOTES, 'UTF-8') ?>" data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"></div>
+    <div
+        id="react-app"
+        data-screen="cash-header"
+        data-role="<?= htmlspecialchars(currentUserRole(), ENT_QUOTES, 'UTF-8') ?>"
+        data-home-url="<?= htmlspecialchars(PathConfig::url('index.php'), ENT_QUOTES, 'UTF-8') ?>"
+        data-help-url="<?= htmlspecialchars(PathConfig::modules('ajuda/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-menu-url="<?= htmlspecialchars(PathConfig::modules('cardapio/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-stock-url="<?= htmlspecialchars(PathConfig::modules('estoque/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-reports-url="<?= htmlspecialchars(PathConfig::modules('relatorios/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-admin-url="<?= htmlspecialchars(PathConfig::modules('admin/'), ENT_QUOTES, 'UTF-8') ?>"
+        data-rh-url="<?= htmlspecialchars(PathConfig::modules('rh/'), ENT_QUOTES, 'UTF-8') ?>"
+    ></div>
+
+    <div id="cash-prerequisite-overlay" class="cash-prerequisite-overlay" hidden>
+        <section class="cash-prerequisite-card" role="region" aria-labelledby="cash-prerequisite-title" aria-live="polite">
+            <span class="cash-prerequisite-icon" aria-hidden="true"><i class="bi bi-safe2"></i></span>
+            <h2 id="cash-prerequisite-title">Prepare o caixa para começar</h2>
+            <p id="cash-prerequisite-message">Abra o caixa e, se necessário, inicie o turno antes de começar os atendimentos.</p>
+            <button type="button" class="cash-prerequisite-button" id="cash-prerequisite-open">
+                <i class="bi bi-arrow-up-right-square" aria-hidden="true"></i>
+                Acessar Caixa e turnos
+            </button>
+        </section>
+    </div>
 
     <!-- COMANDA HORIZONTAL - NOVA POSIÇÃO -->
     <div class="comanda-horizontal">
         <div class="comanda-info-horizontal">
             <span class="comanda-numero" id="numero-comanda">--</span>
+            <span class="cash-navigation-toggle-slot" id="cash-navigation-toggle-slot"></span>
             <button type="button" class="btn btn-orders" id="toggle-open-orders" aria-expanded="false" aria-controls="open-orders-panel">
                 <i class="bi bi-list-ul" aria-hidden="true"></i> Comandas
             </button>
@@ -691,12 +715,15 @@ try {
     </div>
     <!-- CONTEÚDO PRINCIPAL - MAIS ESPAÇO PARA PRODUTOS -->
     <div class="conteudo-principal">
-        <details class="cash-operations">
+        <details id="cash-operations" class="cash-operations" role="region" aria-label="Caixa e turnos">
             <summary>
-                <span><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e turnos</span>
-                <span class="cash-operations-hint" id="cash-operations-status">Consultando turno...</span>
+                Caixa e turnos
             </summary>
             <div class="cash-operations-content">
+                <div class="cash-operations-heading">
+                    <strong><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e turnos</strong>
+                    <span class="cash-operations-hint" id="cash-operations-status" aria-live="polite">Consultando turno...</span>
+                </div>
                 <section id="fechamento-caixa-panel" class="cash-close-panel" aria-labelledby="fechamento-caixa-title">
                     <div class="cash-close-copy">
                         <h2 id="fechamento-caixa-title"><i class="bi bi-safe2" aria-hidden="true"></i> Caixa e conferência</h2>
@@ -800,13 +827,16 @@ try {
                             <i class="bi bi-image"></i>
                             <span>Sem imagem</span>
                         </span>
-                        <div class="produto-estoque <?= $produto['estoque_atual'] <= $produto['estoque_minimo'] ? 'estoque-baixo' : '' ?>">
-                            Est: <?= $produto['estoque_atual'] ?>
+                    </div>
+                    <div class="produto-card-info">
+                        <div class="produto-nome"><?= htmlspecialchars($produto['nome']) ?></div>
+                        <div class="produto-card-meta">
+                            <div class="produto-preco">R$ <?= number_format($produto['preco'], 2, ',', '.') ?></div>
+                            <div class="produto-estoque <?= $produto['estoque_atual'] <= $produto['estoque_minimo'] ? 'estoque-baixo' : '' ?>">
+                                Est: <?= $produto['estoque_atual'] ?>
+                            </div>
                         </div>
                     </div>
-                    <div class="produto-nome"><?= htmlspecialchars($produto['nome']) ?></div>
-                    <div class="produto-preco">R$ <?= number_format($produto['preco'], 2, ',', '.') ?></div>
-                    <span class="cash-product-add"><i class="bi bi-cart-plus" aria-hidden="true"></i> Adicionar</span>
                 </div>
                 <?php endforeach; ?>
             </div>
