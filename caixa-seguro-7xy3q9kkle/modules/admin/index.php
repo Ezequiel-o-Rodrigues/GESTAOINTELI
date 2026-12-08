@@ -843,6 +843,13 @@ require_once __DIR__ . '/../../includes/header.php';
                     <p>Adicione os destinos que seu negócio usa e distribua as categorias.</p>
                     <span class="module-card-action">Configurar impressoras</span>
                 </a>
+                <a class="module-card module-card--violet" href="<?= htmlspecialchars(PathConfig::modules('admin/ecommerce.php'), ENT_QUOTES, 'UTF-8') ?>">
+                    <span class="module-card-icon" aria-hidden="true"><i class="bi bi-bag-check"></i></span>
+                    <span class="module-card-kicker">ADMINISTRAÇÃO</span>
+                    <h2>Delivery online</h2>
+                    <p>Configure o WhatsApp de pedidos e os produtos disponíveis para entrega.</p>
+                    <span class="module-card-action">Configurar delivery</span>
+                </a>
             </div>
         </section>
     <?php else: ?>

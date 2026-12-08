@@ -142,7 +142,7 @@
         <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:wght@400;500;600&display=swap" rel="stylesheet">
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
         
-    <link rel="stylesheet" href="cardapio.css?v=20261030-4">
+    <link rel="stylesheet" href="cardapio.css?v=20261208-1">
     </head>
     <body>
         <header class="hero">
@@ -380,6 +380,9 @@
                     <span class="eyebrow">Delivery · 18h às 23h</span>
                     <h2 id="deliveryTitle">Escolha onde pedir</h2>
                     <div class="delivery-options">
+                        <a class="delivery-option delivery-option--online" href="loja.php">
+                            <i class="fas fa-store" aria-hidden="true"></i> Conhecer a loja online
+                        </a>
                         <a class="delivery-option delivery-option--ifood" href="https://www.ifood.com.br/delivery/morrinhos-go/espetinho-do-junior-jantinhas-vila-santos-dumont-i/5ef0eab0-bc60-4bd1-8ec5-69cdc4314be4" target="_blank" rel="noopener noreferrer">
                             <i class="fas fa-utensils" aria-hidden="true"></i> Pedir pelo iFood
                         </a>

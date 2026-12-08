@@ -1,0 +1,417 @@
+<?php
+require_once __DIR__ . '/../../includes/permissions.php';
+requireModuleAccess('admin');
+require_once PathConfig::config('database.php');
+require_once __DIR__ . '/../../includes/functions.php';
+
+if (!isset($_SESSION['csrf_admin_user'])) {
+    $_SESSION['csrf_admin_user'] = bin2hex(random_bytes(32));
+}
+
+$erro = '';
+$sucesso = $_SESSION['ecommerce_sucesso'] ?? '';
+unset($_SESSION['ecommerce_sucesso']);
+$db = null;
+$schemaReady = false;
+$whatsAppNumber = '';
+$deliveryStart = '18:00';
+$deliveryEnd = '23:00';
+$products = [];
+$deliveryAreas = [];
+
+try {
+    $database = new Database();
+    $db = $database->getConnection();
+    if (!$db instanceof PDO) {
+        throw new RuntimeException('Não foi possível conectar ao banco de dados do caixa.');
+    }
+
+    $stmt = $db->prepare(
+        'SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = ?
+           AND COLUMN_NAME = ?'
+    );
+    $stmt->execute(['produtos', 'disponivel_delivery']);
+    $schemaReady = (int) $stmt->fetchColumn() > 0;
+    $stmt = $db->prepare(
+        'SELECT COUNT(*) FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = ?'
+    );
+    $stmt->execute(['delivery_areas']);
+    $schemaReady = $schemaReady && (int) $stmt->fetchColumn() > 0;
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $csrfToken = $_POST['csrf_token'] ?? '';
+        if (!is_string($csrfToken) || !hash_equals($_SESSION['csrf_admin_user'], $csrfToken)) {
+            throw new RuntimeException('A sessão expirou. Atualize a página e tente novamente.');
+        }
+        if (!$schemaReady) {
+            throw new RuntimeException('Execute migracao_ecommerce_delivery.sql antes de configurar o delivery.');
+        }
+
+        $action = $_POST['action'] ?? '';
+        if ($action === 'save_whatsapp_number') {
+            $numberInput = $_POST['whatsapp_number'] ?? null;
+            if (!is_string($numberInput)) {
+                throw new RuntimeException('Informe um número de WhatsApp válido.');
+            }
+            $number = preg_replace('/\D+/', '', $numberInput);
+            if ($number === null || ($number !== '' && !preg_match('/^55\d{10,11}$/', $number))) {
+                throw new RuntimeException('Informe um número brasileiro com código do país (+55), DDD e telefone, por exemplo: +55 64 99999-9999.');
+            }
+
+            $stmt = $db->prepare(
+                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
+            );
+            $stmt->execute([
+                'delivery_whatsapp_number',
+                $number,
+                'Número internacional que recebe os pedidos de delivery pelo WhatsApp'
+            ]);
+            $_SESSION['ecommerce_sucesso'] = 'Número do WhatsApp salvo.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'save_delivery_hours') {
+            $start = $_POST['delivery_start'] ?? null;
+            $end = $_POST['delivery_end'] ?? null;
+            $timePattern = '/^(?:[01]\d|2[0-3]):[0-5]\d$/';
+            if (!is_string($start) || !is_string($end)
+                || !preg_match($timePattern, $start)
+                || !preg_match($timePattern, $end)
+                || $start === $end) {
+                throw new RuntimeException('Informe horários válidos e diferentes para início e fim do delivery.');
+            }
+
+            $db->beginTransaction();
+            $stmt = $db->prepare(
+                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
+            );
+            $stmt->execute(['delivery_horario_inicio', $start, 'Horário inicial de funcionamento do delivery']);
+            $stmt->execute(['delivery_horario_fim', $end, 'Horário final de funcionamento do delivery']);
+            $db->commit();
+            $_SESSION['ecommerce_sucesso'] = 'Horário de delivery salvo.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'create_delivery_area' || $action === 'save_delivery_area') {
+            $areaId = null;
+            if ($action === 'save_delivery_area') {
+                $areaId = filter_var($_POST['area_id'] ?? null, FILTER_VALIDATE_INT);
+                if (!$areaId || $areaId < 1) {
+                    throw new RuntimeException('Bairro inválido.');
+                }
+            }
+            $areaName = $_POST['bairro'] ?? null;
+            $feeInput = $_POST['taxa_entrega'] ?? null;
+            if (!is_string($areaName) || !is_string($feeInput)) {
+                throw new RuntimeException('Informe um bairro e uma taxa de entrega válidos.');
+            }
+            $areaName = trim($areaName);
+            $areaNameLength = preg_match_all('/./us', $areaName);
+            if ($areaName === '' || $areaNameLength === false || $areaNameLength > 120
+                || !preg_match('/^\d{1,8}(?:[,.]\d{1,2})?$/', trim($feeInput))) {
+                throw new RuntimeException('Informe um bairro com até 120 caracteres e uma taxa não negativa com até duas casas decimais.');
+            }
+            $fee = (float) str_replace(',', '.', trim($feeInput));
+            $active = isset($_POST['ativo']) ? 1 : 0;
+
+            if ($action === 'create_delivery_area') {
+                $stmt = $db->prepare('INSERT INTO delivery_areas (bairro, taxa_entrega) VALUES (?, ?)');
+                $stmt->execute([$areaName, $fee]);
+            } else {
+                $stmt = $db->prepare(
+                    'UPDATE delivery_areas SET bairro = ?, taxa_entrega = ?, ativo = ? WHERE id = ?'
+                );
+                $stmt->execute([$areaName, $fee, $active, $areaId]);
+                if ($stmt->rowCount() === 0) {
+                    $stmt = $db->prepare('SELECT id FROM delivery_areas WHERE id = ?');
+                    $stmt->execute([$areaId]);
+                    if (!$stmt->fetchColumn()) {
+                        throw new RuntimeException('O bairro selecionado não foi encontrado.');
+                    }
+                }
+            }
+            $_SESSION['ecommerce_sucesso'] = 'Área de entrega salva.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'save_delivery_products') {
+            $submittedIds = $_POST['delivery_products'] ?? [];
+            if (!is_array($submittedIds)) {
+                throw new RuntimeException('A seleção de produtos para delivery é inválida.');
+            }
+
+            $stmt = $db->query('SELECT id FROM produtos WHERE ativo = 1');
+            $activeIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+            $allowedIds = array_fill_keys($activeIds, true);
+            $enabledIds = [];
+            foreach ($submittedIds as $rawId) {
+                $productId = filter_var($rawId, FILTER_VALIDATE_INT);
+                if (!$productId || !isset($allowedIds[(int) $productId])) {
+                    throw new RuntimeException('A lista de produtos foi alterada. Atualize a página e tente novamente.');
+                }
+                $enabledIds[(int) $productId] = (int) $productId;
+            }
+
+            $db->beginTransaction();
+            $db->exec('UPDATE produtos SET disponivel_delivery = 0');
+            $update = $db->prepare('UPDATE produtos SET disponivel_delivery = 1 WHERE id = ? AND ativo = 1');
+            foreach ($enabledIds as $productId) {
+                $update->execute([$productId]);
+            }
+            $db->commit();
+            $_SESSION['ecommerce_sucesso'] = 'Disponibilidade dos produtos para delivery salva.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        throw new RuntimeException('Ação inválida.');
+    }
+
+    if ($schemaReady) {
+        $stmt = $db->prepare(
+            "SELECT valor FROM configuracoes_sistema WHERE chave = 'delivery_whatsapp_number'"
+        );
+        $stmt->execute();
+        $storedNumber = $stmt->fetchColumn();
+        $whatsAppNumber = is_string($storedNumber) ? $storedNumber : '';
+
+        $stmt = $db->query(
+            "SELECT chave, valor FROM configuracoes_sistema
+             WHERE chave IN ('delivery_horario_inicio', 'delivery_horario_fim')"
+        );
+        foreach ($stmt->fetchAll(PDO::FETCH_KEY_PAIR) as $key => $value) {
+            if ($key === 'delivery_horario_inicio' && preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $value)) {
+                $deliveryStart = $value;
+            }
+            if ($key === 'delivery_horario_fim' && preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $value)) {
+                $deliveryEnd = $value;
+            }
+        }
+
+        $deliveryAreas = $db->query(
+            'SELECT id, bairro, taxa_entrega, ativo FROM delivery_areas ORDER BY bairro'
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $products = $db->query(
+            'SELECT id, nome, preco, ativo, disponivel_delivery
+             FROM produtos
+             WHERE ativo = 1
+             ORDER BY nome'
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (RuntimeException $e) {
+    if ($db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    $erro = $e->getMessage();
+} catch (PDOException $e) {
+    if ($db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    error_log('Erro ao carregar ou salvar configurações de delivery: ' . $e->getMessage());
+    $erro = 'Não foi possível carregar ou salvar as configurações de delivery.';
+}
+
+$tituloPagina = 'Delivery online | Administração';
+require_once __DIR__ . '/../../includes/header.php';
+?>
+
+<div class="container py-4">
+    <header class="admin-view-heading">
+        <div>
+            <a class="admin-back-link" href="<?= htmlspecialchars(PathConfig::modules('admin/'), ENT_QUOTES, 'UTF-8') ?>">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i> Administração
+            </a>
+            <p class="dashboard-eyebrow">CONFIGURAÇÕES</p>
+            <h1>Delivery online</h1>
+            <p>Configure o contato do restaurante e escolha quais produtos poderão aparecer na loja de delivery.</p>
+        </div>
+    </header>
+
+    <?php if ($erro !== ''): ?>
+        <div class="alert alert-danger" role="alert"><?= htmlspecialchars($erro, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endif; ?>
+    <?php if ($sucesso !== ''): ?>
+        <div class="alert alert-success" role="status"><?= htmlspecialchars($sucesso, ENT_QUOTES, 'UTF-8') ?></div>
+    <?php endif; ?>
+
+    <?php if (!$schemaReady): ?>
+        <div class="alert alert-warning" role="alert">
+            Para iniciar a configuração, faça backup do banco e execute
+            <code>migracao_ecommerce_delivery.sql</code>.
+        </div>
+    <?php else: ?>
+        <section class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp que recebe os pedidos</h2>
+                <p class="text-muted">Informe um número brasileiro com código do país (+55). Ele será usado pelo link do WhatsApp na etapa de finalização.</p>
+                <form method="POST" class="row g-3">
+                    <input type="hidden" name="action" value="save_whatsapp_number">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="col-md-8">
+                        <label class="form-label" for="whatsappNumber">Número do WhatsApp</label>
+                        <input class="form-control" id="whatsappNumber" name="whatsapp_number" type="tel"
+                               inputmode="tel" autocomplete="tel" maxlength="24"
+                               placeholder="+55 64 99999-9999"
+                               value="<?= htmlspecialchars($whatsAppNumber, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button class="btn btn-primary w-100" type="submit">
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar número
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title"><i class="bi bi-clock" aria-hidden="true"></i> Horário do delivery</h2>
+                <form method="POST" class="row g-3">
+                    <input type="hidden" name="action" value="save_delivery_hours">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="col-md-4">
+                        <label class="form-label" for="deliveryStart">Abre</label>
+                        <input class="form-control" id="deliveryStart" name="delivery_start" type="time" required
+                               value="<?= htmlspecialchars($deliveryStart, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="deliveryEnd">Fecha</label>
+                        <input class="form-control" id="deliveryEnd" name="delivery_end" type="time" required
+                               value="<?= htmlspecialchars($deliveryEnd, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <button class="btn btn-primary w-100" type="submit">
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar horário
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title"><i class="bi bi-geo-alt" aria-hidden="true"></i> Bairros e taxas de entrega</h2>
+                <form method="POST" class="row g-3 mb-4">
+                    <input type="hidden" name="action" value="create_delivery_area">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="col-md-6">
+                        <label class="form-label" for="newDeliveryArea">Bairro</label>
+                        <input class="form-control" id="newDeliveryArea" name="bairro" maxlength="120" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="newDeliveryFee">Taxa (R$)</label>
+                        <input class="form-control" id="newDeliveryFee" name="taxa_entrega" inputmode="decimal"
+                               placeholder="0,00" required>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button class="btn btn-primary w-100" type="submit">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i> Adicionar bairro
+                        </button>
+                    </div>
+                </form>
+                <?php if (!$deliveryAreas): ?>
+                    <p class="alert alert-info mb-0">Cadastre os bairros atendidos e suas taxas.</p>
+                <?php else: ?>
+                    <div class="table-responsive">
+                        <table class="table align-middle">
+                            <thead><tr><th>Bairro</th><th>Taxa (R$)</th><th>Ativo</th><th></th></tr></thead>
+                            <tbody>
+                                <?php foreach ($deliveryAreas as $area): ?>
+                                    <tr>
+                                        <td colspan="4">
+                                            <form method="POST" class="row g-2 align-items-center">
+                                                <input type="hidden" name="action" value="save_delivery_area">
+                                                <input type="hidden" name="area_id" value="<?= (int) $area['id'] ?>">
+                                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <div class="col-md-5">
+                                                    <label class="visually-hidden" for="deliveryArea<?= (int) $area['id'] ?>">Bairro</label>
+                                                    <input class="form-control" id="deliveryArea<?= (int) $area['id'] ?>"
+                                                           name="bairro" maxlength="120" required
+                                                           value="<?= htmlspecialchars($area['bairro'], ENT_QUOTES, 'UTF-8') ?>">
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="visually-hidden" for="deliveryFee<?= (int) $area['id'] ?>">Taxa</label>
+                                                    <input class="form-control" id="deliveryFee<?= (int) $area['id'] ?>"
+                                                           name="taxa_entrega" inputmode="decimal" required
+                                                           value="<?= number_format((float) $area['taxa_entrega'], 2, ',', '') ?>">
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" id="deliveryAreaActive<?= (int) $area['id'] ?>"
+                                                               type="checkbox" name="ativo" value="1"
+                                                               <?= (int) $area['ativo'] === 1 ? 'checked' : '' ?>>
+                                                        <label class="form-check-label" for="deliveryAreaActive<?= (int) $area['id'] ?>">Ativo</label>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-2">
+                                                    <button class="btn btn-outline-primary w-100" type="submit">Salvar</button>
+                                                </div>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-body">
+                <h2 class="h5 card-title"><i class="bi bi-bag-check" aria-hidden="true"></i> Produtos disponíveis para delivery</h2>
+                <p class="text-muted">A seleção é independente da disponibilidade no salão. Produtos não marcados continuam aparecendo no cardápio de mesa normalmente.</p>
+                <?php if (!$products): ?>
+                    <p class="alert alert-info mb-0">Cadastre e ative produtos no estoque para configurá-los para delivery.</p>
+                <?php else: ?>
+                    <form method="POST">
+                        <input type="hidden" name="action" value="save_delivery_products">
+                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                        <div class="table-responsive">
+                            <table class="table align-middle">
+                                <thead>
+                                    <tr><th>Produto</th><th>Preço atual</th><th>Disponível para delivery</th></tr>
+                                </thead>
+                                <tbody>
+                                    <?php foreach ($products as $product): ?>
+                                        <tr>
+                                            <td><?= htmlspecialchars($product['nome'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td>R$ <?= number_format((float) $product['preco'], 2, ',', '.') ?></td>
+                                            <td>
+                                                <div class="form-check">
+                                                    <input class="form-check-input" id="deliveryProduct<?= (int) $product['id'] ?>"
+                                                           type="checkbox" name="delivery_products[]"
+                                                           value="<?= (int) $product['id'] ?>"
+                                                           <?= (int) $product['disponivel_delivery'] === 1 ? 'checked' : '' ?>>
+                                                    <label class="form-check-label" for="deliveryProduct<?= (int) $product['id'] ?>">
+                                                        Incluir na loja
+                                                    </label>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        <button class="btn btn-primary" type="submit">
+                            <i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar disponibilidade
+                        </button>
+                    </form>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+</div>
+
+<?php require_once __DIR__ . '/../../includes/footer.php'; ?>

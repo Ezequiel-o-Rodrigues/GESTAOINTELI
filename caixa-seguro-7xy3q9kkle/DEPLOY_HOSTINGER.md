@@ -260,6 +260,14 @@ Não apague imagens antigas durante a implantação; arquivos novos são salvos 
 
 Para usar imagens por URL em produtos ou subcategorias, execute novamente a versão atualizada de `migracao_cardapio_integrado.sql` após fazer backup. Ela adiciona os campos de URL sem apagar dados ou imagens existentes. O botão de pesquisa abre o Google Imagens; copie o endereço HTTPS direto de um arquivo autorizado para uso. A exibição prioriza um arquivo local válido, depois a URL HTTPS salva e, por fim, a imagem padrão. A URL é carregada pelo navegador, portanto alguns sites podem bloquear exibição externa; nesses casos, envie o arquivo pelo formulário.
 
+## Base do e-commerce de delivery
+
+O cardápio público existente continua sendo a experiência de consulta para clientes no salão. A loja de delivery fica em uma tela separada (`public/loja.php`) e é acessada pela opção "Conhecer a loja online" no seletor de delivery do cardápio.
+
+Antes de publicar essa etapa, faça backup e execute `migracao_ecommerce_delivery.sql` no banco do sistema de caixa. A migração cria os snapshots iniciais dos pedidos/itens, as áreas de entrega e adiciona `produtos.disponivel_delivery`, iniciando os produtos como indisponíveis para entrega. Em **Administração > Delivery online**, configure o WhatsApp (+55), horário, bairros/taxas e selecione os produtos que poderão aparecer na loja.
+
+Nesta etapa, a loja apresenta somente os produtos habilitados; carrinho, checkout e gravação de pedidos serão habilitados nas etapas seguintes. Os itens existentes no cardápio de mesa não são alterados.
+
 ## Custo opcional de produto nos relatórios
 
 Para cadastrar custo unitário opcional e habilitar a estimativa de margem bruta, faça backup e execute `migracao_custo_produto.sql` no banco do sistema de caixa. Produtos existentes permanecem com custo vazio; o preenchimento não é obrigatório. A matriz calcula margem e classificação somente para produtos com custo informado e aplica o custo atual do cadastro também a períodos históricos. O cálculo não representa lucro líquido e não inclui impostos, taxas, mão de obra ou ficha técnica.
