@@ -282,7 +282,13 @@ Faça backup e execute `migracao_ecommerce_operacao.sql` depois de `migracao_flu
 
 Em **Administração > Delivery online**, ative **Recebimento de pedidos online** somente depois de validar telefone, horário, bairros e produtos. No caixa, abra **Pedidos delivery**: a lista atualiza a cada 15 segundos e permite confirmar/recusar pedidos, marcar preparo/pronto/saída/entrega e ativar um alerta sonoro. Confirmar cria uma comanda aberta vinculada ao pedido e reserva os itens no estoque; essa comanda aparece na lista normal do caixa.
 
-Para enviar os itens à cozinha, selecione a comanda no caixa e use **Tickets de produção**. A impressão continua sendo iniciada e confirmada pelo operador no navegador. O estoque é efetivamente baixado quando a comanda é finalizada com o pagamento, seguindo o fluxo normal do PDV. Atualizações automáticas para o WhatsApp do cliente ainda exigem integração com uma API de mensagens.
+Para enviar os itens à cozinha, selecione a comanda no caixa e use **Tickets de produção**. A impressão continua sendo iniciada e confirmada pelo operador no navegador. O estoque é efetivamente baixado quando a comanda é finalizada com o pagamento, seguindo o fluxo normal do PDV. As notificações de status pelo WhatsApp podem ser habilitadas conforme a seção abaixo.
+
+### Notificações de status pela Evolution API
+
+Em **Administração > Delivery online**, informe a URL HTTPS da Evolution API, o nome da instância e a chave da API. A chave fica armazenada no servidor, não é exibida novamente no formulário e não deve ser compartilhada; proteja também o acesso ao banco e aos backups. Use **Enviar teste** para validar a conexão e o número do destinatário antes de ativar as notificações.
+
+Com a integração ativada, o sistema envia mensagens quando o pedido é confirmado, recusado, marcado como pronto, sai para entrega ou é marcado como entregue. Se o provedor estiver indisponível, a atualização do pedido continua; o caixa apresenta um aviso e permite tentar enviar a notificação novamente. A resposta aceita pela Evolution API não confirma entrega ou leitura da mensagem; isso exigiria configurar webhooks de status. A extensão cURL do PHP precisa estar habilitada no servidor.
 
 ## Custo opcional de produto nos relatórios
 

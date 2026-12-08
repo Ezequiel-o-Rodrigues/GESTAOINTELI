@@ -37,6 +37,7 @@
     let soundEnabled = false;
     let audioContext = null;
     let seenPending = null;
+    let notificationRetry = null;
 
     const money = (value) => Number(value || 0).toLocaleString('pt-BR', {
         style: 'currency',
@@ -155,6 +156,45 @@
         return button;
     };
 
+    const showUpdateResult = (order, result, action) => {
+        const notification = result.notificacao;
+        if (notification && notification.enviada === false) {
+            notificationRetry = { order, result };
+            renderNotificationRetry();
+            return;
+        }
+
+        notificationRetry = null;
+        messageElement.className = 'alert alert-success';
+        if (action === 'accept') {
+            messageElement.textContent = `Pedido confirmado e vinculado à comanda #${result.comanda_id}. Selecione a comanda no caixa para imprimir os tickets de produção.`;
+        } else if (action === 'retry_notification') {
+            messageElement.textContent = notification && notification.enviada
+                ? 'Mensagem de status aceita pela Evolution API.'
+                : 'As notificações pelo WhatsApp estão desativadas.';
+        } else {
+            messageElement.textContent = 'Status do pedido atualizado.';
+        }
+    };
+
+    const renderNotificationRetry = () => {
+        if (!notificationRetry) return;
+        const { order, result } = notificationRetry;
+        const notification = result.notificacao;
+        if (!notification || notification.enviada !== false) return;
+
+        messageElement.className = 'alert alert-warning d-flex flex-wrap align-items-center gap-2';
+        const warning = document.createElement('span');
+        warning.textContent = notification.aviso || 'Status atualizado, mas não foi possível enviar a notificação pelo WhatsApp.';
+        messageElement.replaceChildren(warning);
+        messageElement.appendChild(createActionButton(
+            order,
+            'retry_notification',
+            'Tentar enviar novamente',
+            'btn-outline-warning'
+        ));
+    };
+
     const updateOrder = async (order, action, button) => {
         if (action === 'accept' && !window.confirm(
             `Confirmar ${order.protocolo}? O pedido será associado a uma comanda aberta e os itens reservarão estoque.`
@@ -179,11 +219,8 @@
             if (!response.ok || !result.success) {
                 throw new Error(result.message || 'Não foi possível atualizar o pedido.');
             }
-            messageElement.className = 'alert alert-success';
-            messageElement.textContent = action === 'accept'
-                ? `Pedido confirmado e vinculado à comanda #${result.comanda_id}. Selecione a comanda no caixa para imprimir os tickets de produção.`
-                : 'Status do pedido atualizado.';
             await loadOrders();
+            showUpdateResult(order, result, action);
         } catch (error) {
             messageElement.className = 'alert alert-danger';
             messageElement.textContent = error.message || 'Não foi possível atualizar o pedido.';
@@ -232,6 +269,7 @@
                 messageElement.className = 'alert alert-success';
                 messageElement.textContent = `Monitoramento ativo · ${orders.length} pedido(s) em andamento.`;
             }
+            renderNotificationRetry();
         } catch (error) {
             messageElement.className = 'alert alert-danger';
             messageElement.textContent = error.message || 'Não foi possível carregar os pedidos.';

@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../includes/permissions.php';
 requireModuleAccess('admin');
 require_once PathConfig::config('database.php');
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/evolution-whatsapp.php';
 
 if (!isset($_SESSION['csrf_admin_user'])) {
     $_SESSION['csrf_admin_user'] = bin2hex(random_bytes(32));
@@ -22,6 +23,10 @@ $deliveryAddons = [];
 $checkoutSchemaReady = false;
 $deliveryOperationsSchemaReady = false;
 $deliveryCheckoutEnabled = false;
+$evolutionBaseUrl = '';
+$evolutionInstance = '';
+$evolutionEnabled = false;
+$evolutionApiKeyConfigured = false;
 
 try {
     $database = new Database();
@@ -29,6 +34,11 @@ try {
     if (!$db instanceof PDO) {
         throw new RuntimeException('Não foi possível conectar ao banco de dados do caixa.');
     }
+    $evolutionConfig = carregarConfiguracaoEvolution($db);
+    $evolutionBaseUrl = $evolutionConfig['base_url'];
+    $evolutionInstance = $evolutionConfig['instance'];
+    $evolutionEnabled = $evolutionConfig['enabled'];
+    $evolutionApiKeyConfigured = $evolutionConfig['api_key'] !== '';
 
     $stmt = $db->prepare(
         'SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -105,6 +115,76 @@ try {
                 'Número internacional que recebe os pedidos de delivery pelo WhatsApp'
             ]);
             $_SESSION['ecommerce_sucesso'] = 'Número do WhatsApp salvo.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'save_evolution_config') {
+            $baseUrlInput = $_POST['evolution_base_url'] ?? null;
+            $instanceInput = $_POST['evolution_instance'] ?? null;
+            $apiKeyInput = $_POST['evolution_api_key'] ?? '';
+            if (!is_string($baseUrlInput)
+                || !is_string($instanceInput)
+                || !is_string($apiKeyInput)) {
+                throw new RuntimeException('Informe URL, instância e chave válidas para a Evolution API.');
+            }
+
+            $baseUrl = validarUrlBaseEvolution($baseUrlInput);
+            $instance = trim($instanceInput);
+            $apiKeyInput = trim($apiKeyInput);
+            if (!preg_match('/^[A-Za-z0-9._-]{1,100}$/', $instance)) {
+                throw new RuntimeException('O nome da instância deve conter apenas letras, números, ponto, hífen ou sublinhado.');
+            }
+            if (strlen($baseUrl) > 500 || preg_match('/[\r\n]/', $apiKeyInput)) {
+                throw new RuntimeException('A URL ou a chave da Evolution API contém caracteres ou tamanho inválidos.');
+            }
+            if (strlen($apiKeyInput) > 2048) {
+                throw new RuntimeException('A chave da Evolution API excede o tamanho permitido.');
+            }
+            $currentConfig = carregarConfiguracaoEvolution($db);
+            $apiKey = $apiKeyInput !== '' ? $apiKeyInput : $currentConfig['api_key'];
+            $enabled = isset($_POST['evolution_enabled']) ? '1' : '0';
+            if ($enabled === '1' && $apiKey === '') {
+                throw new RuntimeException('Informe a chave da Evolution API antes de ativar as notificações.');
+            }
+
+            $db->beginTransaction();
+            $stmt = $db->prepare(
+                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
+            );
+            $stmt->execute(['delivery_evolution_base_url', $baseUrl, 'URL HTTPS da Evolution API']);
+            $stmt->execute(['delivery_evolution_instance', $instance, 'Instância usada para notificações de delivery']);
+            if ($apiKeyInput !== '') {
+                $stmt->execute(['delivery_evolution_api_key', $apiKeyInput, 'Chave de acesso da Evolution API']);
+            }
+            $stmt->execute([
+                'delivery_evolution_enabled',
+                $enabled,
+                'Habilita notificações de status de pedidos pelo WhatsApp'
+            ]);
+            $db->commit();
+            $_SESSION['ecommerce_sucesso'] = $enabled === '1'
+                ? 'Notificações da Evolution API ativadas.'
+                : 'Configurações da Evolution API salvas; notificações desativadas.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'send_evolution_test') {
+            $testNumber = $_POST['evolution_test_number'] ?? null;
+            if (!is_string($testNumber)) {
+                throw new RuntimeException('Informe um número de WhatsApp para o teste.');
+            }
+            normalizarNumeroEvolution($testNumber);
+            enviarTextoEvolution(
+                $db,
+                $testNumber,
+                'Teste de integração: as notificações de pedidos do restaurante estão conectadas.',
+                true
+            );
+            $_SESSION['ecommerce_sucesso'] = 'Mensagem de teste enviada pelo WhatsApp.';
             header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
             exit;
         }
@@ -437,6 +517,63 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div class="col-md-4 d-flex align-items-end">
                         <button class="btn btn-primary w-100" type="submit">
                             <i class="bi bi-check2-circle" aria-hidden="true"></i> Salvar horário
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title"><i class="bi bi-chat-dots" aria-hidden="true"></i> Atualizações pelo WhatsApp</h2>
+                <p class="text-muted">A Evolution API pode avisar o cliente quando o pedido for confirmado, ficar pronto, sair para entrega ou for recusado/entregue. A chave não será exibida novamente depois de salva.</p>
+                <form method="POST" class="row g-3">
+                    <input type="hidden" name="action" value="save_evolution_config">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="col-md-7">
+                        <label class="form-label" for="evolutionBaseUrl">URL HTTPS da Evolution API</label>
+                        <input class="form-control" id="evolutionBaseUrl" name="evolution_base_url" type="url"
+                               placeholder="https://evolution.exemplo.com" maxlength="500" required
+                               value="<?= htmlspecialchars($evolutionBaseUrl, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label" for="evolutionInstance">Nome da instância</label>
+                        <input class="form-control" id="evolutionInstance" name="evolution_instance" type="text"
+                               maxlength="100" required
+                               value="<?= htmlspecialchars($evolutionInstance, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label" for="evolutionApiKey">Chave da API</label>
+                        <input class="form-control" id="evolutionApiKey" name="evolution_api_key" type="password"
+                               autocomplete="new-password" maxlength="2048"
+                               placeholder="<?= $evolutionApiKeyConfigured ? 'Chave já configurada; deixe vazio para manter' : 'Informe a chave da Evolution API' ?>">
+                    </div>
+                    <div class="col-md-4 d-flex align-items-end">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" id="evolutionEnabled" name="evolution_enabled"
+                                   type="checkbox" value="1" <?= $evolutionEnabled ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="evolutionEnabled">
+                                <?= $evolutionEnabled ? 'Notificações ativadas' : 'Notificações desativadas' ?>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <button class="btn btn-primary" type="submit">Salvar configuração</button>
+                    </div>
+                </form>
+                <hr>
+                <form method="POST" class="row g-3 align-items-end">
+                    <input type="hidden" name="action" value="send_evolution_test">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="col-md-8">
+                        <label class="form-label" for="evolutionTestNumber">Número para receber a mensagem de teste</label>
+                        <input class="form-control" id="evolutionTestNumber" name="evolution_test_number" type="tel"
+                               inputmode="tel" autocomplete="tel" maxlength="24"
+                               placeholder="+55 64 99999-9999" required>
+                    </div>
+                    <div class="col-md-4">
+                        <button class="btn btn-outline-primary w-100" type="submit">
+                            <i class="bi bi-send" aria-hidden="true"></i> Enviar teste
                         </button>
                     </div>
                 </form>

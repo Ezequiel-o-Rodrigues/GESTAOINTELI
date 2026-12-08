@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/api-auth.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/comissao-comanda.php';
+require_once __DIR__ . '/../includes/evolution-whatsapp.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -26,6 +27,42 @@ function centavosDelivery($value): int
 function decimalDelivery(int $cents): string
 {
     return number_format($cents / 100, 2, '.', '');
+}
+
+function notificarStatusPedidoDelivery(PDO $db, string $phone, string $protocol, string $status): ?array
+{
+    $messages = [
+        'EM_PREPARO' => 'Seu pedido foi confirmado e está em preparo.',
+        'PRONTO' => 'Seu pedido está pronto.',
+        'SAIU_PARA_ENTREGA' => 'Seu pedido saiu para entrega.',
+        'ENTREGUE' => 'Seu pedido foi marcado como entregue. Obrigado pela preferência!',
+        'RECUSADO' => 'No momento não foi possível aceitar seu pedido. Entre em contato com o restaurante para mais informações.'
+    ];
+    if (!isset($messages[$status])) {
+        throw new RuntimeException('Não há uma mensagem configurada para este status de pedido.');
+    }
+
+    $text = 'Olá! Atualização do pedido #' . $protocol . ': ' . $messages[$status];
+    try {
+        $result = enviarTextoEvolution($db, $phone, $text);
+        if ($result['disabled']) {
+            return null;
+        }
+        return ['enviada' => true];
+    } catch (Throwable $e) {
+        error_log(
+            'Não foi possível enviar a notificação do pedido '
+            . $protocol
+            . ' para o status '
+            . $status
+            . ': '
+            . $e->getMessage()
+        );
+        return [
+            'enviada' => false,
+            'aviso' => 'O status foi atualizado, mas não foi possível enviar a mensagem pelo WhatsApp. Verifique a integração e tente novamente.'
+        ];
+    }
 }
 
 function garantirSchemaPedidosDelivery(PDO $db): void
@@ -241,7 +278,14 @@ function aceitarPedidoDelivery(PDO $db, int $orderId, int $operatorId): array
         throw new DomainException('O pedido foi alterado por outro operador. Atualize a lista.', 409);
     }
 
-    return ['comanda_id' => $commandId, 'status' => 'EM_PREPARO'];
+    return [
+        'comanda_id' => $commandId,
+        'status' => 'EM_PREPARO',
+        'notificacao_pedido' => [
+            'telefone' => (string) $order['cliente_telefone'],
+            'protocolo' => (string) $order['protocolo']
+        ]
+    ];
 }
 
 if (!in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'POST'], true)) {
@@ -318,14 +362,44 @@ try {
     if ($action === 'accept') {
         $result = aceitarPedidoDelivery($db, (int) $orderId, (int) $_SESSION['usuario_id']);
         $db->commit();
-        responderPedidosDelivery(200, ['success' => true] + $result);
+        $notificationData = $result['notificacao_pedido'];
+        unset($result['notificacao_pedido']);
+        $notification = notificarStatusPedidoDelivery(
+            $db,
+            $notificationData['telefone'],
+            $notificationData['protocolo'],
+            $result['status']
+        );
+        $payload = ['success' => true] + $result;
+        if ($notification !== null) {
+            $payload['notificacao'] = $notification;
+        }
+        responderPedidosDelivery(200, $payload);
     }
 
-    $stmt = $db->prepare('SELECT status, comanda_id FROM pedidos_online WHERE id = ? FOR UPDATE');
+    $stmt = $db->prepare(
+        'SELECT status, comanda_id, protocolo, cliente_telefone
+         FROM pedidos_online WHERE id = ? FOR UPDATE'
+    );
     $stmt->execute([(int) $orderId]);
     $order = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$order) {
         throw new DomainException('Pedido online não encontrado.', 404);
+    }
+
+    if ($action === 'retry_notification') {
+        $db->commit();
+        $notification = notificarStatusPedidoDelivery(
+            $db,
+            (string) $order['cliente_telefone'],
+            (string) $order['protocolo'],
+            (string) $order['status']
+        );
+        responderPedidosDelivery(200, [
+            'success' => true,
+            'status' => $order['status'],
+            'notificacao' => $notification
+        ]);
     }
 
     if ($action === 'reject') {
@@ -357,7 +431,17 @@ try {
         throw new DomainException('O pedido foi alterado por outro operador. Atualize a lista.', 409);
     }
     $db->commit();
-    responderPedidosDelivery(200, ['success' => true, 'status' => $nextStatus]);
+    $notification = notificarStatusPedidoDelivery(
+        $db,
+        (string) $order['cliente_telefone'],
+        (string) $order['protocolo'],
+        $nextStatus
+    );
+    $payload = ['success' => true, 'status' => $nextStatus];
+    if ($notification !== null) {
+        $payload['notificacao'] = $notification;
+    }
+    responderPedidosDelivery(200, $payload);
 } catch (DomainException $e) {
     if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
         $db->rollBack();
