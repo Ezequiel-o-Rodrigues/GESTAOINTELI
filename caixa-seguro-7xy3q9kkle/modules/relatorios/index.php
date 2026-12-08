@@ -307,6 +307,12 @@ try {
         background: #fff !important;
     }
 
+    .relatorio-grafico {
+        break-inside: avoid;
+        border: 1px solid #9ca3af !important;
+        background: #fff !important;
+    }
+
     .status-badge {
         color: #111827 !important;
         background: transparent !important;
@@ -412,6 +418,34 @@ try {
     color: #0f172a !important;
     font-size: 1rem !important;
     font-weight: 700 !important;
+}
+
+.relatorio-grafico {
+    margin: 20px 0;
+    padding: 18px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.relatorio-grafico h4 {
+    margin: 0 0 14px;
+    color: #334155;
+    font-size: 0.95rem;
+    font-weight: 700;
+}
+
+.relatorio-grafico-canvas {
+    position: relative;
+    height: 340px;
+}
+
+.relatorio-grafico-vazio {
+    margin: 16px 0;
+    padding: 14px;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #64748b;
 }
 
 .filtros-grid {
@@ -804,10 +838,20 @@ html.dark-theme .dashboard-card,
 html.dark-theme .filtros-relatorios,
 html.dark-theme .resultados-relatorio,
 html.dark-theme .grafico-card,
+html.dark-theme .relatorio-grafico,
 html.dark-theme .analise-estoque-container,
 html.dark-theme .total-item {
     border-color: #334155 !important;
     background: #172033 !important;
+}
+
+html.dark-theme .relatorio-grafico h4,
+html.dark-theme .relatorio-grafico-vazio {
+    color: #cbd5e1 !important;
+}
+
+html.dark-theme .relatorio-grafico-vazio {
+    background: #1e293b !important;
 }
 
 html.dark-theme .dashboard-card:not(.alerta) {

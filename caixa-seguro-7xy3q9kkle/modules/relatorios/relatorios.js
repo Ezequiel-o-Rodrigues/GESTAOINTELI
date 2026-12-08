@@ -3,6 +3,7 @@ class Relatorios {
         this.graficoVendas = null;
         this.graficoCategorias = null;
         this.graficoMensal = null;
+        this.graficoRelatorio = null;
         this.init();
     }
 
@@ -37,7 +38,7 @@ class Relatorios {
         const textColor = dark ? '#cbd5e1' : '#64748b';
         const gridColor = dark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(100, 116, 139, 0.15)';
 
-        [this.graficoVendas, this.graficoCategorias, this.graficoMensal].filter(Boolean).forEach((grafico) => {
+        [this.graficoVendas, this.graficoCategorias, this.graficoMensal, this.graficoRelatorio].filter(Boolean).forEach((grafico) => {
             grafico.options.color = textColor;
             if (grafico.options.plugins.legend) {
                 grafico.options.plugins.legend.labels.color = textColor;
@@ -260,10 +261,16 @@ class Relatorios {
         const columns = Array.isArray(payload.colunas) ? payload.colunas : [];
         const rows = Array.isArray(payload.linhas) ? payload.linhas : [];
         const totals = payload.totais || {};
+        const reportType = document.getElementById('tipo-relatorio')?.value || '';
         const reportTitle = document.querySelector('#tipo-relatorio option:checked')?.textContent.trim() || 'Relatório';
 
         if (!container || columns.length === 0) {
             throw new Error('O relatório retornou um formato inválido.');
+        }
+
+        if (this.graficoRelatorio) {
+            this.graficoRelatorio.destroy();
+            this.graficoRelatorio = null;
         }
 
         const headers = columns.map((column) =>
@@ -304,6 +311,7 @@ class Relatorios {
         container.innerHTML = `
             <h3>${this.escapeHtml(reportTitle)}</h3>
             ${typeof payload.descricao === 'string' ? `<p class="text-muted">${this.escapeHtml(payload.descricao)}</p>` : ''}
+            ${this.criarVisualizacaoRelatorio(reportType, rows)}
             <div class="table-responsive">
                 <table class="table table-relatorio-gerencial">
                     <thead><tr>${headers}</tr></thead>
@@ -311,6 +319,15 @@ class Relatorios {
                     <tfoot>${footer}</tfoot>
                 </table>
             </div>`;
+
+        const canvas = container.querySelector('#grafico-relatorio-gerado');
+        if (canvas) {
+            const configuracao = this.configurarGraficoRelatorio(reportType, rows);
+            if (configuracao) {
+                this.graficoRelatorio = new Chart(canvas.getContext('2d'), configuracao);
+                this.atualizarTemaGraficos(document.documentElement.classList.contains('dark-theme'));
+            }
+        }
 
         const exportButton = document.getElementById('btn-exportar-relatorio');
         const exportMenu = document.getElementById('menu-exportar-relatorio');
@@ -322,6 +339,288 @@ class Relatorios {
             exportMenu.hidden = true;
         }
     }
+
+    criarVisualizacaoRelatorio(tipo, rows) {
+        const tiposVisuais = ['engenharia_cardapio', 'giro_mesas_horarios', 'desempenho_garcons', 'metas_vendas'];
+        if (!tiposVisuais.includes(tipo)) {
+            return '';
+        }
+
+        const hasChartData = tipo === 'engenharia_cardapio'
+            ? rows.some((row) => row.custo_unitario !== null && row.custo_unitario !== undefined && Number.isFinite(Number(row.margem_unitaria)))
+            : rows.length > 0;
+        if (!hasChartData) {
+            return '<p class="relatorio-grafico-vazio">Não há dados suficientes para exibir o gráfico neste período.</p>';
+        }
+
+        const titles = {
+            engenharia_cardapio: 'Matriz de rentabilidade por produto',
+            giro_mesas_horarios: 'Comandas e ticket médio por horário',
+            desempenho_garcons: 'Faturamento por garçom',
+            metas_vendas: 'Meta estabelecida x faturamento realizado'
+        };
+        return `
+            <section class="relatorio-grafico" aria-label="Visualização gráfica do relatório">
+                <h4>${titles[tipo]}</h4>
+                <div class="relatorio-grafico-canvas">
+                    <canvas id="grafico-relatorio-gerado" role="img" aria-label="Gráfico do relatório selecionado"></canvas>
+                </div>
+            </section>`;
+    }
+
+    configurarGraficoRelatorio(tipo, rows) {
+        const moeda = (value) => this.formatarMoeda(value);
+        const numero = (value) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(value);
+        const baseOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom' }
+            }
+        };
+
+        if (tipo === 'metas_vendas') {
+            return {
+                type: 'bar',
+                data: {
+                    labels: rows.map((row) => row.titulo),
+                    datasets: [
+                        {
+                            label: 'Meta estabelecida',
+                            data: rows.map((row) => Number(row.valor_alvo) || 0),
+                            backgroundColor: 'rgba(100, 116, 139, 0.7)',
+                            borderRadius: 5
+                        },
+                        {
+                            label: 'Faturamento realizado',
+                            data: rows.map((row) => Number(row.faturamento_realizado) || 0),
+                            backgroundColor: 'rgba(234, 88, 12, 0.8)',
+                            borderRadius: 5
+                        }
+                    ]
+                },
+                options: {
+                    ...baseOptions,
+                    indexAxis: 'y',
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            ticks: { callback: (value) => moeda(value) }
+                        }
+                    },
+                    plugins: {
+                        ...baseOptions.plugins,
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `${context.dataset.label}: ${moeda(context.raw)}`,
+                                afterLabel: (context) => context.datasetIndex === 1
+                                    ? `Atingimento: ${numero(Number(rows[context.dataIndex].atingimento) || 0)}%`
+                                    : ''
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        if (tipo === 'engenharia_cardapio') {
+            const validRows = rows.filter((row) =>
+                row.custo_unitario !== null
+                && row.custo_unitario !== undefined
+                && Number.isFinite(Number(row.margem_unitaria))
+            );
+            if (validRows.length === 0) {
+                return null;
+            }
+
+            const maxProfit = Math.max(0, ...validRows.map((row) => Number(row.lucro_bruto) || 0));
+            const quantities = validRows.map((row) => Number(row.quantidade) || 0);
+            const margins = validRows.map((row) => Number(row.margem_unitaria) || 0);
+            const minQuantity = Math.min(...quantities);
+            const maxQuantity = Math.max(...quantities);
+            const minMargin = Math.min(...margins);
+            const maxMargin = Math.max(...margins);
+            const averageQuantity = quantities.reduce((total, value) => total + value, 0) / validRows.length;
+            const averageMargin = margins.reduce((total, value) => total + value, 0) / validRows.length;
+            const classifications = [
+                { label: 'Estrela', color: '#16a34a' },
+                { label: 'Burro de Carga', color: '#2563eb' },
+                { label: 'Quebra-Cabeça', color: '#d97706' },
+                { label: 'Cão', color: '#dc2626' },
+                { label: 'Sem base comparativa', color: '#64748b' }
+            ];
+            const datasets = classifications.map(({ label, color }) => ({
+                label,
+                backgroundColor: `${color}b3`,
+                borderColor: color,
+                data: validRows
+                    .filter((row) => row.classificacao === label)
+                    .map((row) => {
+                        const lucro = Number(row.lucro_bruto) || 0;
+                        return {
+                            x: Number(row.quantidade) || 0,
+                            y: Number(row.margem_unitaria) || 0,
+                            r: maxProfit > 0 ? 5 + 13 * Math.sqrt(Math.max(0, lucro) / maxProfit) : 7,
+                            produto: row.produto,
+                            lucro
+                        };
+                    })
+            }));
+            if (validRows.length > 1) {
+                datasets.push({
+                    type: 'line',
+                    label: 'Volume médio',
+                    data: [{ x: averageQuantity, y: minMargin }, { x: averageQuantity, y: maxMargin }],
+                    borderColor: '#475569',
+                    borderDash: [6, 4],
+                    borderWidth: 1.5,
+                    pointRadius: 0
+                }, {
+                    type: 'line',
+                    label: 'Margem média',
+                    data: [{ x: minQuantity, y: averageMargin }, { x: maxQuantity, y: averageMargin }],
+                    borderColor: '#94a3b8',
+                    borderDash: [6, 4],
+                    borderWidth: 1.5,
+                    pointRadius: 0
+                });
+            }
+            return {
+                type: 'bubble',
+                data: { datasets: datasets.filter((dataset) => dataset.data.length > 0) },
+                options: {
+                    ...baseOptions,
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Volume vendido' },
+                            beginAtZero: true
+                        },
+                        y: {
+                            title: { display: true, text: 'Margem bruta unitária estimada (R$)' },
+                            ticks: { callback: (value) => moeda(value) }
+                        }
+                    },
+                    plugins: {
+                        ...baseOptions.plugins,
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    const point = context.raw;
+                                    return `${point.produto}: ${numero(point.x)} un. | Margem: ${moeda(point.y)} | Lucro estimado: ${moeda(point.lucro)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        if (tipo === 'giro_mesas_horarios') {
+            const horarios = new Map();
+            rows.forEach((row) => {
+                const hora = String(row.faixa_horaria || '');
+                const item = horarios.get(hora) || { comandas: 0, faturamento: 0 };
+                item.comandas += Number(row.comandas_fechadas) || 0;
+                item.faturamento += Number(row.faturamento) || 0;
+                horarios.set(hora, item);
+            });
+            const labels = Array.from(horarios.keys()).sort();
+            return {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Comandas fechadas',
+                            data: labels.map((label) => horarios.get(label).comandas),
+                            backgroundColor: 'rgba(37, 99, 235, 0.75)',
+                            borderRadius: 5,
+                            yAxisID: 'y'
+                        },
+                        {
+                            type: 'line',
+                            label: 'Ticket médio',
+                            data: labels.map((label) => {
+                                const item = horarios.get(label);
+                                return item.comandas > 0 ? item.faturamento / item.comandas : 0;
+                            }),
+                            borderColor: '#ea580c',
+                            backgroundColor: '#ea580c',
+                            tension: 0.25,
+                            yAxisID: 'yTicket'
+                        }
+                    ]
+                },
+                options: {
+                    ...baseOptions,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Comandas' }
+                        },
+                        yTicket: {
+                            beginAtZero: true,
+                            position: 'right',
+                            title: { display: true, text: 'Ticket médio (R$)' },
+                            ticks: { callback: (value) => moeda(value) },
+                            grid: { drawOnChartArea: false }
+                        }
+                    },
+                    plugins: {
+                        ...baseOptions.plugins,
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => context.dataset.yAxisID === 'yTicket'
+                                    ? `${context.dataset.label}: ${moeda(context.raw)}`
+                                    : `${context.dataset.label}: ${numero(context.raw)}`
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        if (tipo === 'desempenho_garcons') {
+            const sortedRows = [...rows].sort((a, b) => (Number(b.faturamento) || 0) - (Number(a.faturamento) || 0));
+            return {
+                type: 'bar',
+                data: {
+                    labels: sortedRows.map((row) => row.garcom),
+                    datasets: [{
+                        label: 'Faturamento',
+                        data: sortedRows.map((row) => Number(row.faturamento) || 0),
+                        backgroundColor: 'rgba(22, 163, 74, 0.75)',
+                        borderRadius: 5
+                    }]
+                },
+                options: {
+                    ...baseOptions,
+                    indexAxis: 'y',
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            ticks: { callback: (value) => moeda(value) }
+                        }
+                    },
+                    plugins: {
+                        ...baseOptions.plugins,
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => `Faturamento: ${moeda(context.raw)}`,
+                                afterLabel: (context) => {
+                                    const row = sortedRows[context.dataIndex];
+                                    return `${numero(Number(row.comandas_atendidas) || 0)} comandas | Ticket médio: ${moeda(row.ticket_medio)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+        }
+
+        return null;
+    }
+
     criarTabelaVendas(dados) {
         if (!Array.isArray(dados) || dados.length === 0) {
             return '<div class="sem-dados">Nenhuma venda encontrada no período selecionado</div>';
