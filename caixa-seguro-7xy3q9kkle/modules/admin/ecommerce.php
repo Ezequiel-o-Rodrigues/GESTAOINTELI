@@ -3,7 +3,7 @@ require_once __DIR__ . '/../../includes/permissions.php';
 requireModuleAccess('admin');
 require_once PathConfig::config('database.php');
 require_once __DIR__ . '/../../includes/functions.php';
-require_once __DIR__ . '/../../includes/evolution-whatsapp.php';
+require_once __DIR__ . '/../../includes/meta-whatsapp.php';
 
 if (!isset($_SESSION['csrf_admin_user'])) {
     $_SESSION['csrf_admin_user'] = bin2hex(random_bytes(32));
@@ -23,14 +23,12 @@ $deliveryAddons = [];
 $checkoutSchemaReady = false;
 $deliveryOperationsSchemaReady = false;
 $deliveryCheckoutEnabled = false;
-$evolutionBaseUrl = '';
-$evolutionInstance = '';
-$evolutionEnabled = false;
-$evolutionApiKeyConfigured = false;
-$evolutionWebhookBaseUrl = '';
-$evolutionConnectionState = '';
-$evolutionQrCode = null;
-$evolutionStateUpdatedAt = '';
+$metaPhoneNumberId = '';
+$metaEnabled = false;
+$metaAccessTokenConfigured = false;
+$metaApiVersion = 'v27.0';
+$metaTemplateName = 'delivery_order_status';
+$metaTemplateLanguage = 'pt_BR';
 
 try {
     $database = new Database();
@@ -38,15 +36,13 @@ try {
     if (!$db instanceof PDO) {
         throw new RuntimeException('Não foi possível conectar ao banco de dados do caixa.');
     }
-    $evolutionConfig = carregarConfiguracaoEvolution($db);
-    $evolutionBaseUrl = $evolutionConfig['base_url'];
-    $evolutionInstance = $evolutionConfig['instance'];
-    $evolutionEnabled = $evolutionConfig['enabled'];
-    $evolutionApiKeyConfigured = $evolutionConfig['api_key'] !== '';
-    $evolutionWebhookBaseUrl = $evolutionConfig['webhook_base_url'];
-    $evolutionConnectionState = $evolutionConfig['connection_state'];
-    $evolutionQrCode = normalizarQrPngEvolution($evolutionConfig['qr_code']);
-    $evolutionStateUpdatedAt = $evolutionConfig['state_updated_at'];
+    $metaConfig = carregarConfiguracaoMetaWhatsApp($db);
+    $metaPhoneNumberId = $metaConfig['phone_number_id'];
+    $metaEnabled = $metaConfig['enabled'];
+    $metaAccessTokenConfigured = $metaConfig['access_token'] !== '';
+    $metaApiVersion = $metaConfig['api_version'];
+    $metaTemplateName = $metaConfig['template_name'];
+    $metaTemplateLanguage = $metaConfig['template_language'];
 
     $stmt = $db->prepare(
         'SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -71,6 +67,7 @@ try {
              FROM information_schema.COLUMNS
              WHERE TABLE_SCHEMA = DATABASE()
                AND ((TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?))
+                 OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
                  OR (TABLE_NAME = ? AND COLUMN_NAME = ?)
                  OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
                  OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
@@ -78,13 +75,14 @@ try {
         );
         $stmt->execute([
             'pedidos_online', 'comanda_id', 'operador_status_id', 'aceito_em',
+            'pedidos_online', 'aceita_atualizacoes_whatsapp', 'aceita_atualizacoes_whatsapp_em',
             'comandas', 'origem',
             'itens_comanda', 'nome_produto_delivery_snapshot', 'observacoes_delivery',
             'categorias', 'setor_producao', 'destino_impressao_id',
             'itens_comanda', 'setor_producao_snapshot', 'destino_impressao_snapshot',
             'producao_impresso_em', 'producao_cancelamento_impresso_em'
         ]);
-        $deliveryOperationsSchemaReady = (int) $stmt->fetchColumn() === 12;
+        $deliveryOperationsSchemaReady = (int) $stmt->fetchColumn() === 14;
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -127,138 +125,133 @@ try {
             exit;
         }
 
-        if ($action === 'save_evolution_config') {
-            $baseUrlInput = $_POST['evolution_base_url'] ?? null;
-            $instanceInput = $_POST['evolution_instance'] ?? null;
-            $apiKeyInput = $_POST['evolution_api_key'] ?? '';
-            if (!is_string($baseUrlInput)
-                || !is_string($instanceInput)
-                || !is_string($apiKeyInput)) {
-                throw new RuntimeException('Informe URL, instância e chave válidas para a Evolution API.');
+        if ($action === 'save_meta_config') {
+            $phoneNumberIdInput = $_POST['meta_phone_number_id'] ?? null;
+            $accessTokenInput = $_POST['meta_access_token'] ?? '';
+            $apiVersionInput = $_POST['meta_api_version'] ?? null;
+            $templateNameInput = $_POST['meta_template_name'] ?? null;
+            $templateLanguageInput = $_POST['meta_template_language'] ?? null;
+            if (!is_string($phoneNumberIdInput)
+                || !is_string($accessTokenInput)
+                || !is_string($apiVersionInput)
+                || !is_string($templateNameInput)
+                || !is_string($templateLanguageInput)) {
+                throw new RuntimeException('Informe valores válidos para configurar a Cloud API da Meta.');
             }
 
-            $baseUrl = validarUrlBaseEvolution($baseUrlInput);
-            $instance = trim($instanceInput);
-            $apiKeyInput = trim($apiKeyInput);
-            if (!preg_match('/^[A-Za-z0-9._-]{1,100}$/', $instance)) {
-                throw new RuntimeException('O nome da instância deve conter apenas letras, números, ponto, hífen ou sublinhado.');
+            $phoneNumberId = trim($phoneNumberIdInput);
+            $accessTokenInput = trim($accessTokenInput);
+            $apiVersion = trim($apiVersionInput);
+            $templateName = trim($templateNameInput);
+            $templateLanguage = trim($templateLanguageInput);
+            if (!preg_match('/^\d{5,30}$/', $phoneNumberId)) {
+                throw new RuntimeException('Informe um Phone Number ID numérico válido da Meta.');
             }
-            if (strlen($baseUrl) > 500 || preg_match('/[\r\n]/', $apiKeyInput)) {
-                throw new RuntimeException('A URL ou a chave da Evolution API contém caracteres ou tamanho inválidos.');
+            if (!preg_match('/^v\d{1,3}\.0$/', $apiVersion)) {
+                throw new RuntimeException('Informe a versão Graph API no formato v27.0.');
             }
-            if (strlen($apiKeyInput) > 2048) {
-                throw new RuntimeException('A chave da Evolution API excede o tamanho permitido.');
+            if (!preg_match('/^[a-z0-9_]{1,512}$/', $templateName)) {
+                throw new RuntimeException('O nome do template deve usar letras minúsculas, números e sublinhado.');
             }
-            $currentConfig = carregarConfiguracaoEvolution($db);
-            $apiKey = $apiKeyInput !== '' ? $apiKeyInput : $currentConfig['api_key'];
-            $enabled = isset($_POST['evolution_enabled']) ? '1' : '0';
-            if ($enabled === '1' && $apiKey === '') {
-                throw new RuntimeException('Informe a chave da Evolution API antes de ativar as notificações.');
+            if (!preg_match('/^[A-Za-z0-9_]{2,20}$/', $templateLanguage)) {
+                throw new RuntimeException('Informe o código de idioma configurado no template da Meta.');
+            }
+            if (strlen($accessTokenInput) > 4096 || preg_match('/[\r\n]/', $accessTokenInput)) {
+                throw new RuntimeException('O token de acesso da Meta contém caracteres ou tamanho inválidos.');
+            }
+
+            $currentConfig = carregarConfiguracaoMetaWhatsApp($db);
+            $accessToken = $accessTokenInput !== ''
+                ? $accessTokenInput
+                : $currentConfig['access_token'];
+            $enabled = isset($_POST['meta_enabled']) ? '1' : '0';
+            if ($enabled === '1' && $accessToken === '') {
+                throw new RuntimeException('Informe o token de acesso antes de ativar as notificações.');
             }
 
             $db->beginTransaction();
-            $stmt = $db->prepare(
-                'INSERT INTO configuracoes_sistema (chave, valor, descricao)
-                 VALUES (?, ?, ?)
-                 ON DUPLICATE KEY UPDATE valor = VALUES(valor), updated_at = NOW()'
+            gravarConfiguracaoMetaWhatsApp(
+                $db,
+                'delivery_meta_phone_number_id',
+                $phoneNumberId,
+                'Phone Number ID da Cloud API da Meta'
             );
-            $stmt->execute(['delivery_evolution_base_url', $baseUrl, 'URL HTTPS da Evolution API']);
-            $stmt->execute(['delivery_evolution_instance', $instance, 'Instância usada para notificações de delivery']);
-            if ($apiKeyInput !== '') {
-                $stmt->execute(['delivery_evolution_api_key', $apiKeyInput, 'Chave de acesso da Evolution API']);
+            if ($accessTokenInput !== '') {
+                gravarConfiguracaoMetaWhatsApp(
+                    $db,
+                    'delivery_meta_access_token',
+                    $accessTokenInput,
+                    'Token de acesso da Cloud API da Meta'
+                );
             }
-            $stmt->execute([
-                'delivery_evolution_enabled',
+            gravarConfiguracaoMetaWhatsApp(
+                $db,
+                'delivery_meta_enabled',
                 $enabled,
-                'Habilita notificações de status de pedidos pelo WhatsApp'
-            ]);
+                'Habilita notificações de status via Cloud API da Meta'
+            );
+            gravarConfiguracaoMetaWhatsApp(
+                $db,
+                'delivery_meta_api_version',
+                $apiVersion,
+                'Versão Graph API usada para WhatsApp Cloud API'
+            );
+            gravarConfiguracaoMetaWhatsApp(
+                $db,
+                'delivery_meta_template_name',
+                $templateName,
+                'Template Utility usado nas atualizações de pedidos'
+            );
+            gravarConfiguracaoMetaWhatsApp(
+                $db,
+                'delivery_meta_template_language',
+                $templateLanguage,
+                'Idioma do template Utility de atualizações'
+            );
+            $legacyKeys = [
+                'delivery_evolution_base_url',
+                'delivery_evolution_instance',
+                'delivery_evolution_api_key',
+                'delivery_evolution_enabled',
+                'delivery_evolution_webhook_base_url',
+                'delivery_evolution_webhook_token',
+                'delivery_evolution_connection_state',
+                'delivery_evolution_qr_code',
+                'delivery_evolution_state_updated_at'
+            ];
+            $placeholders = implode(', ', array_fill(0, count($legacyKeys), '?'));
+            $stmt = $db->prepare("DELETE FROM configuracoes_sistema WHERE chave IN ($placeholders)");
+            $stmt->execute($legacyKeys);
             $db->commit();
+
             $_SESSION['ecommerce_sucesso'] = $enabled === '1'
-                ? 'Notificações da Evolution API ativadas.'
-                : 'Configurações da Evolution API salvas; notificações desativadas.';
+                ? 'Notificações da Cloud API da Meta ativadas.'
+                : 'Configurações da Cloud API da Meta salvas; notificações desativadas.';
             header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
             exit;
         }
 
-        if ($action === 'send_evolution_test') {
-            $testNumber = $_POST['evolution_test_number'] ?? null;
+        if ($action === 'send_meta_test') {
+            $testNumber = $_POST['meta_test_number'] ?? null;
             if (!is_string($testNumber)) {
                 throw new RuntimeException('Informe um número de WhatsApp para o teste.');
             }
-            normalizarNumeroEvolution($testNumber);
-            enviarTextoEvolution(
+            enviarTemplateStatusMetaWhatsApp(
                 $db,
                 $testNumber,
-                'Teste de integração: as notificações de pedidos do restaurante estão conectadas.',
+                'Cliente teste',
+                'TESTE',
+                'a integração com a Meta está configurada',
                 true
             );
-            $_SESSION['ecommerce_sucesso'] = 'Mensagem de teste enviada pelo WhatsApp.';
+            $_SESSION['ecommerce_sucesso'] = 'Template de teste enviado pela Cloud API da Meta.';
             header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
             exit;
         }
 
-        if ($action === 'check_evolution_state') {
-            $connection = consultarEstadoEvolution($db);
-            gravarConfiguracaoEvolution(
-                $db,
-                'delivery_evolution_connection_state',
-                $connection['state'],
-                'Último estado de conexão consultado na Evolution API'
-            );
-            gravarConfiguracaoEvolution(
-                $db,
-                'delivery_evolution_state_updated_at',
-                date('Y-m-d H:i:s'),
-                'Horário da última consulta de conexão da Evolution API'
-            );
-            if ($connection['state'] === 'open' || $connection['state'] === 'close' || $connection['state'] === 'closed') {
-                gravarConfiguracaoEvolution(
-                    $db,
-                    'delivery_evolution_qr_code',
-                    '',
-                    'QR temporário da instância Evolution'
-                );
-            }
-            $_SESSION['ecommerce_sucesso'] = $connection['state'] === 'open'
-                ? 'Instância Evolution conectada.'
-                : 'Evolution API respondeu. Estado da instância: ' . $connection['state'] . '.';
-            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
-            exit;
-        }
-
-        if ($action === 'configure_evolution_webhook') {
-            $callbackInput = $_POST['evolution_webhook_base_url'] ?? null;
-            if (!is_string($callbackInput)) {
-                throw new RuntimeException('Informe o endereço base do callback do Evolution.');
-            }
-            $callbackBase = validarBaseCallbackEvolution($callbackInput);
-            $currentConfig = carregarConfiguracaoEvolution($db);
-            $webhookToken = $currentConfig['webhook_token'] !== ''
-                ? $currentConfig['webhook_token']
-                : bin2hex(random_bytes(32));
-            $apiUrl = PathConfig::api('evolution_webhook.php');
-            $apiPath = parse_url($apiUrl, PHP_URL_PATH);
-            if (!is_string($apiPath) || $apiPath === '') {
-                throw new RuntimeException('Não foi possível determinar o caminho do callback.');
-            }
-
-            $db->beginTransaction();
-            gravarConfiguracaoEvolution(
-                $db,
-                'delivery_evolution_webhook_base_url',
-                $callbackBase,
-                'Origem acessível pelo contêiner Evolution para callbacks'
-            );
-            gravarConfiguracaoEvolution(
-                $db,
-                'delivery_evolution_webhook_token',
-                $webhookToken,
-                'Token de autenticação dos callbacks da Evolution API'
-            );
-            $db->commit();
-
-            configurarWebhookConexaoEvolution($db, $callbackBase, $apiPath, $webhookToken);
-            $_SESSION['ecommerce_sucesso'] = 'Webhook de conexão e QR configurado na instância Evolution.';
+        if ($action === 'check_meta_connection') {
+            consultarNumeroMetaWhatsApp($db);
+            $_SESSION['ecommerce_sucesso'] = 'Credenciais e Phone Number ID validados pela Meta.';
             header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
             exit;
         }
@@ -600,35 +593,47 @@ require_once __DIR__ . '/../../includes/header.php';
         <section class="card mb-4">
             <div class="card-body">
                 <h2 class="h5 card-title"><i class="bi bi-chat-dots" aria-hidden="true"></i> Atualizações pelo WhatsApp</h2>
-                <p class="text-muted">A Evolution API pode avisar o cliente quando o pedido for confirmado, ficar pronto, sair para entrega ou for recusado/entregue. A chave não será exibida novamente depois de salva.</p>
+                <p class="text-muted">Configure a Cloud API oficial da Meta e o template Utility aprovado para avisar clientes que autorizaram atualizações deste pedido. O token não será exibido novamente depois de salvo.</p>
                 <form method="POST" class="row g-3">
-                    <input type="hidden" name="action" value="save_evolution_config">
+                    <input type="hidden" name="action" value="save_meta_config">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                    <div class="col-md-7">
-                        <label class="form-label" for="evolutionBaseUrl">URL base da Evolution API</label>
-                        <input class="form-control" id="evolutionBaseUrl" name="evolution_base_url" type="url"
-                               placeholder="https://evolution.exemplo.com ou http://localhost:8080" maxlength="500" required
-                               value="<?= htmlspecialchars($evolutionBaseUrl, ENT_QUOTES, 'UTF-8') ?>">
-                        <div class="form-text">HTTP é aceito somente para localhost e host.docker.internal no ambiente local.</div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="metaPhoneNumberId">Phone Number ID</label>
+                        <input class="form-control" id="metaPhoneNumberId" name="meta_phone_number_id" type="text"
+                               inputmode="numeric" pattern="[0-9]{5,30}" maxlength="30" required
+                               value="<?= htmlspecialchars($metaPhoneNumberId, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
-                    <div class="col-md-5">
-                        <label class="form-label" for="evolutionInstance">Nome da instância</label>
-                        <input class="form-control" id="evolutionInstance" name="evolution_instance" type="text"
-                               maxlength="100" required
-                               value="<?= htmlspecialchars($evolutionInstance, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="col-md-6">
+                        <label class="form-label" for="metaApiVersion">Versão Graph API</label>
+                        <input class="form-control" id="metaApiVersion" name="meta_api_version" type="text"
+                               pattern="v[0-9]{1,3}\.0" maxlength="6" required
+                               value="<?= htmlspecialchars($metaApiVersion, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
-                    <div class="col-md-8">
-                        <label class="form-label" for="evolutionApiKey">Chave da API</label>
-                        <input class="form-control" id="evolutionApiKey" name="evolution_api_key" type="password"
-                               autocomplete="new-password" maxlength="2048"
-                               placeholder="<?= $evolutionApiKeyConfigured ? 'Chave já configurada; deixe vazio para manter' : 'Informe a chave da Evolution API' ?>">
+                    <div class="col-md-6">
+                        <label class="form-label" for="metaTemplateName">Nome do template Utility</label>
+                        <input class="form-control" id="metaTemplateName" name="meta_template_name" type="text"
+                               pattern="[a-z0-9_]{1,512}" maxlength="512" required
+                               value="<?= htmlspecialchars($metaTemplateName, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
-                    <div class="col-md-4 d-flex align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label" for="metaTemplateLanguage">Idioma do template</label>
+                        <input class="form-control" id="metaTemplateLanguage" name="meta_template_language" type="text"
+                               pattern="[A-Za-z0-9_]{2,20}" maxlength="20" required
+                               value="<?= htmlspecialchars($metaTemplateLanguage, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="metaAccessToken">Token de acesso</label>
+                        <input class="form-control" id="metaAccessToken" name="meta_access_token" type="password"
+                               autocomplete="new-password" maxlength="4096"
+                               placeholder="<?= $metaAccessTokenConfigured ? 'Token já configurado; deixe vazio para manter' : 'Token de acesso do usuário do sistema Meta' ?>">
+                        <div class="form-text">Use um token de usuário do sistema com permissões whatsapp_business_management e whatsapp_business_messaging. O token é armazenado no banco do sistema.</div>
+                    </div>
+                    <div class="col-12 d-flex align-items-end">
                         <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" id="evolutionEnabled" name="evolution_enabled"
-                                   type="checkbox" value="1" <?= $evolutionEnabled ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="evolutionEnabled">
-                                <?= $evolutionEnabled ? 'Notificações ativadas' : 'Notificações desativadas' ?>
+                            <input class="form-check-input" id="metaEnabled" name="meta_enabled"
+                                   type="checkbox" value="1" <?= $metaEnabled ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="metaEnabled">
+                                <?= $metaEnabled ? 'Notificações ativadas' : 'Notificações desativadas' ?>
                             </label>
                         </div>
                     </div>
@@ -637,67 +642,29 @@ require_once __DIR__ . '/../../includes/header.php';
                     </div>
                 </form>
                 <hr>
+                <form method="POST" class="mb-3">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="check_meta_connection">
+                    <button class="btn btn-outline-secondary" type="submit">
+                        <i class="bi bi-activity" aria-hidden="true"></i> Verificar Phone Number ID e token
+                    </button>
+                </form>
                 <form method="POST" class="row g-3 align-items-end">
-                    <input type="hidden" name="action" value="send_evolution_test">
+                    <input type="hidden" name="action" value="send_meta_test">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
                     <div class="col-md-8">
-                        <label class="form-label" for="evolutionTestNumber">Número para receber a mensagem de teste</label>
-                        <input class="form-control" id="evolutionTestNumber" name="evolution_test_number" type="tel"
+                        <label class="form-label" for="metaTestNumber">Número autorizado para o teste</label>
+                        <input class="form-control" id="metaTestNumber" name="meta_test_number" type="tel"
                                inputmode="tel" autocomplete="tel" maxlength="24"
                                placeholder="+55 64 99999-9999" required>
                     </div>
                     <div class="col-md-4">
                         <button class="btn btn-outline-primary w-100" type="submit">
-                            <i class="bi bi-send" aria-hidden="true"></i> Enviar teste
+                            <i class="bi bi-send" aria-hidden="true"></i> Enviar template de teste
                         </button>
                     </div>
                 </form>
-                <form method="POST" class="mt-3">
-                    <input type="hidden" name="action" value="check_evolution_state">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                    <button class="btn btn-outline-secondary" type="submit">
-                        <i class="bi bi-activity" aria-hidden="true"></i> Verificar conexão da instância
-                    </button>
-                </form>
-                <?php if ($evolutionConnectionState !== ''): ?>
-                    <p class="mt-3 mb-1">
-                        Estado reportado: <strong><?= htmlspecialchars($evolutionConnectionState, ENT_QUOTES, 'UTF-8') ?></strong>
-                        <?php if ($evolutionStateUpdatedAt !== ''): ?>
-                            <span class="text-muted">· <?= htmlspecialchars($evolutionStateUpdatedAt, ENT_QUOTES, 'UTF-8') ?></span>
-                        <?php endif; ?>
-                    </p>
-                <?php endif; ?>
-                <?php if (is_string($evolutionQrCode) && $evolutionQrCode !== ''): ?>
-                    <div class="mt-3">
-                        <p class="mb-2">QR temporário recebido pelo webhook:</p>
-                        <img src="data:image/png;base64,<?= htmlspecialchars($evolutionQrCode, ENT_QUOTES, 'UTF-8') ?>"
-                             alt="QR temporário para parear o WhatsApp"
-                             class="img-thumbnail" width="240" height="240">
-                    </div>
-                <?php endif; ?>
-                <hr>
-                <p class="text-muted">Para receber atualizações da instância, o Evolution precisa alcançar o servidor PHP pela rede Docker.</p>
-                <form method="POST" class="row g-3 align-items-end">
-                    <input type="hidden" name="action" value="configure_evolution_webhook">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
-                    <div class="col-md-8">
-                        <label class="form-label" for="evolutionWebhookBaseUrl">Origem do sistema acessível pelo contêiner Evolution</label>
-                        <input class="form-control" id="evolutionWebhookBaseUrl" name="evolution_webhook_base_url"
-                               type="url" maxlength="500" required
-                               placeholder="http://172.18.128.1:8000"
-                               value="<?= htmlspecialchars($evolutionWebhookBaseUrl, ENT_QUOTES, 'UTF-8') ?>">
-                        <div class="form-text">Informe somente esquema, host e porta; o caminho da API é montado pelo sistema.</div>
-                    </div>
-                    <div class="col-md-4">
-                        <button class="btn btn-outline-primary w-100" type="submit">
-                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Configurar webhook
-                        </button>
-                    </div>
-                </form>
-                <?php if ($evolutionBaseUrl !== ''): ?>
-                    <a class="btn btn-link px-0 mt-2" href="<?= htmlspecialchars(rtrim($evolutionBaseUrl, '/') . '/manager', ENT_QUOTES, 'UTF-8') ?>"
-                       target="_blank" rel="noopener noreferrer">Abrir Evolution Manager para parear/ler o QR</a>
-                <?php endif; ?>
+                <p class="form-text mt-3 mb-0">O template precisa estar aprovado como Utility no idioma configurado e conter três variáveis no corpo, nesta ordem: nome do cliente, protocolo do pedido e atualização de status. Envie mensagens apenas a clientes que deram opt-in.</p>
             </div>
         </section>
 
@@ -705,7 +672,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <div class="card-body">
                 <h2 class="h5 card-title"><i class="bi bi-toggle-on" aria-hidden="true"></i> Recebimento de pedidos online</h2>
                 <?php if (!$checkoutSchemaReady || !$deliveryOperationsSchemaReady): ?>
-                    <p class="alert alert-warning mb-0">Execute as migrações do checkout e da integração operacional antes de ativar o recebimento.</p>
+                    <p class="alert alert-warning mb-0">Execute as migrações do checkout, da integração operacional e <code>migracao_ecommerce_meta_whatsapp.sql</code> antes de ativar o recebimento.</p>
                 <?php else: ?>
                     <p class="text-muted">Pedidos confirmados nesta tela criam uma comanda aberta, reservam o estoque e ficam disponíveis no fluxo de produção do caixa.</p>
                     <form method="POST" class="d-flex flex-wrap align-items-center gap-3">

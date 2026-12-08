@@ -84,10 +84,16 @@ try {
         'SELECT COUNT(DISTINCT COLUMN_NAME) FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = ?
-           AND COLUMN_NAME IN (?, ?)'
+           AND COLUMN_NAME IN (?, ?, ?, ?)'
     );
-    $stmt->execute(['pedidos_online', 'idempotency_key', 'whatsapp_destino']);
-    $hasOrderColumns = (int) $stmt->fetchColumn() === 2;
+    $stmt->execute([
+        'pedidos_online',
+        'idempotency_key',
+        'whatsapp_destino',
+        'aceita_atualizacoes_whatsapp',
+        'aceita_atualizacoes_whatsapp_em'
+    ]);
+    $hasOrderColumns = (int) $stmt->fetchColumn() === 4;
     $stmt = $db->prepare(
         'SELECT COUNT(*) FROM information_schema.TABLES
          WHERE TABLE_SCHEMA = DATABASE()
@@ -203,7 +209,7 @@ $publicStoreConfig = [
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="cardapio.css?v=20261208-1">
-    <link rel="stylesheet" href="loja.css?v=20261208-2">
+    <link rel="stylesheet" href="loja.css?v=20261208-3">
 </head>
 <body>
     <header class="store-header">
@@ -222,7 +228,7 @@ $publicStoreConfig = [
             <p class="store-empty" role="alert">A loja está temporariamente indisponível. Tente novamente mais tarde.</p>
         <?php else: ?>
             <?php if (!$checkoutSchemaReady): ?>
-                <p class="store-status store-status--warning" role="status">O checkout está sendo preparado. A finalização online estará disponível em breve.</p>
+                <p class="store-status store-status--warning" role="status">O checkout está sendo preparado. A finalização online estará disponível após a instalação das migrações do checkout e das notificações da Meta.</p>
             <?php elseif (!$deliveryOperationsReady): ?>
                 <p class="store-status store-status--warning" role="status">A integração com o caixa está sendo instalada. Os pedidos serão liberados após essa etapa.</p>
             <?php elseif (!$checkoutOperationalReady): ?>
@@ -307,6 +313,11 @@ $publicStoreConfig = [
                             <input id="customerPhone" name="cliente_telefone" type="tel" inputmode="tel"
                                    autocomplete="tel" maxlength="24" placeholder="(64) 99999-9999" required>
 
+                            <label class="store-whatsapp-consent">
+                                <input name="aceita_atualizacoes_whatsapp" type="checkbox" value="1">
+                                <span>Autorizo o Espetinho do Júnior a enviar atualizações deste pedido pelo WhatsApp. Opcional; posso fazer o pedido sem autorizar.</span>
+                            </label>
+
                             <label for="street">Rua ou avenida</label>
                             <input id="street" name="endereco_logradouro" autocomplete="address-line1" maxlength="160" required>
 
@@ -362,6 +373,6 @@ $publicStoreConfig = [
         <?php endif; ?>
     </main>
     <script id="deliveryStoreConfig" type="application/json"><?= json_encode($publicStoreConfig, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
-    <script src="loja.js?v=20261208-2" defer></script>
+    <script src="loja.js?v=20261208-3" defer></script>
 </body>
 </html>

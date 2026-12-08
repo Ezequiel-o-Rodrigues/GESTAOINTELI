@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../includes/api-auth.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/comissao-comanda.php';
-require_once __DIR__ . '/../includes/evolution-whatsapp.php';
+require_once __DIR__ . '/../includes/meta-whatsapp.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -29,22 +29,37 @@ function decimalDelivery(int $cents): string
     return number_format($cents / 100, 2, '.', '');
 }
 
-function notificarStatusPedidoDelivery(PDO $db, string $phone, string $protocol, string $status): ?array
+function notificarStatusPedidoDelivery(
+    PDO $db,
+    string $phone,
+    string $customerName,
+    string $protocol,
+    string $status,
+    bool $whatsappOptIn
+): ?array
 {
-    $messages = [
-        'EM_PREPARO' => 'Seu pedido foi confirmado e está em preparo.',
-        'PRONTO' => 'Seu pedido está pronto.',
-        'SAIU_PARA_ENTREGA' => 'Seu pedido saiu para entrega.',
-        'ENTREGUE' => 'Seu pedido foi marcado como entregue. Obrigado pela preferência!',
-        'RECUSADO' => 'No momento não foi possível aceitar seu pedido. Entre em contato com o restaurante para mais informações.'
+    $statusMessages = [
+        'EM_PREPARO' => 'confirmado e em preparo',
+        'PRONTO' => 'pronto',
+        'SAIU_PARA_ENTREGA' => 'saiu para entrega',
+        'ENTREGUE' => 'entregue. Obrigado pela preferência!',
+        'RECUSADO' => 'recusado. Entre em contato com o restaurante para mais informações.'
     ];
-    if (!isset($messages[$status])) {
+    if (!isset($statusMessages[$status])) {
         throw new RuntimeException('Não há uma mensagem configurada para este status de pedido.');
     }
+    if (!$whatsappOptIn) {
+        return null;
+    }
 
-    $text = 'Olá! Atualização do pedido #' . $protocol . ': ' . $messages[$status];
     try {
-        $result = enviarTextoEvolution($db, $phone, $text);
+        $result = enviarTemplateStatusMetaWhatsApp(
+            $db,
+            $phone,
+            $customerName,
+            $protocol,
+            $statusMessages[$status]
+        );
         if ($result['disabled']) {
             return null;
         }
@@ -60,7 +75,7 @@ function notificarStatusPedidoDelivery(PDO $db, string $phone, string $protocol,
         );
         return [
             'enviada' => false,
-            'aviso' => 'O status foi atualizado, mas não foi possível enviar a mensagem pelo WhatsApp. Verifique a integração e tente novamente.'
+            'aviso' => 'O status foi atualizado, mas a Meta não aceitou a mensagem. Verifique a integração e tente novamente.'
         ];
     }
 }
@@ -72,6 +87,7 @@ function garantirSchemaPedidosDelivery(PDO $db): void
          FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND ((TABLE_NAME = ? AND COLUMN_NAME IN (?, ?, ?))
+             OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
              OR (TABLE_NAME = ? AND COLUMN_NAME = ?)
              OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
              OR (TABLE_NAME = ? AND COLUMN_NAME IN (?, ?))
@@ -79,13 +95,14 @@ function garantirSchemaPedidosDelivery(PDO $db): void
     );
     $stmt->execute([
         'pedidos_online', 'comanda_id', 'operador_status_id', 'aceito_em',
+        'pedidos_online', 'aceita_atualizacoes_whatsapp', 'aceita_atualizacoes_whatsapp_em',
         'comandas', 'origem',
         'itens_comanda', 'nome_produto_delivery_snapshot', 'observacoes_delivery',
         'categorias', 'setor_producao', 'destino_impressao_id',
         'itens_comanda', 'setor_producao_snapshot', 'destino_impressao_snapshot',
         'producao_impresso_em', 'producao_cancelamento_impresso_em'
     ]);
-    if ((int) $stmt->fetchColumn() !== 12) {
+    if ((int) $stmt->fetchColumn() !== 14) {
         throw new DomainException('A integração de pedidos com o caixa ainda não foi instalada.', 503);
     }
 }
@@ -283,7 +300,9 @@ function aceitarPedidoDelivery(PDO $db, int $orderId, int $operatorId): array
         'status' => 'EM_PREPARO',
         'notificacao_pedido' => [
             'telefone' => (string) $order['cliente_telefone'],
-            'protocolo' => (string) $order['protocolo']
+            'nome' => (string) $order['cliente_nome'],
+            'protocolo' => (string) $order['protocolo'],
+            'opt_in' => (bool) $order['aceita_atualizacoes_whatsapp']
         ]
     ];
 }
@@ -367,8 +386,10 @@ try {
         $notification = notificarStatusPedidoDelivery(
             $db,
             $notificationData['telefone'],
+            $notificationData['nome'],
             $notificationData['protocolo'],
-            $result['status']
+            $result['status'],
+            $notificationData['opt_in']
         );
         $payload = ['success' => true] + $result;
         if ($notification !== null) {
@@ -378,7 +399,8 @@ try {
     }
 
     $stmt = $db->prepare(
-        'SELECT status, comanda_id, protocolo, cliente_telefone
+        'SELECT status, comanda_id, protocolo, cliente_nome, cliente_telefone,
+                aceita_atualizacoes_whatsapp
          FROM pedidos_online WHERE id = ? FOR UPDATE'
     );
     $stmt->execute([(int) $orderId]);
@@ -392,8 +414,10 @@ try {
         $notification = notificarStatusPedidoDelivery(
             $db,
             (string) $order['cliente_telefone'],
+            (string) $order['cliente_nome'],
             (string) $order['protocolo'],
-            (string) $order['status']
+            (string) $order['status'],
+            (bool) $order['aceita_atualizacoes_whatsapp']
         );
         responderPedidosDelivery(200, [
             'success' => true,
@@ -434,8 +458,10 @@ try {
     $notification = notificarStatusPedidoDelivery(
         $db,
         (string) $order['cliente_telefone'],
+        (string) $order['cliente_nome'],
         (string) $order['protocolo'],
-        $nextStatus
+        $nextStatus,
+        (bool) $order['aceita_atualizacoes_whatsapp']
     );
     $payload = ['success' => true, 'status' => $nextStatus];
     if ($notification !== null) {

@@ -170,7 +170,7 @@
             messageElement.textContent = `Pedido confirmado e vinculado à comanda #${result.comanda_id}. Selecione a comanda no caixa para imprimir os tickets de produção.`;
         } else if (action === 'retry_notification') {
             messageElement.textContent = notification && notification.enviada
-                ? 'Mensagem de status aceita pela Evolution API.'
+                ? 'Mensagem de status aceita pela Cloud API da Meta.'
                 : 'As notificações pelo WhatsApp estão desativadas.';
         } else {
             messageElement.textContent = 'Status do pedido atualizado.';

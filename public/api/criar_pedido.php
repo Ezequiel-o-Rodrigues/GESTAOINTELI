@@ -173,6 +173,10 @@ try {
     if (!is_string($customerPhone) || !preg_match('/^\d{10,13}$/', $customerPhone)) {
         rejeitarPedidoOnline(400, 'Informe um WhatsApp com DDD válido.');
     }
+    $whatsappUpdatesOptIn = $data['aceita_atualizacoes_whatsapp'] ?? false;
+    if (!is_bool($whatsappUpdatesOptIn)) {
+        rejeitarPedidoOnline(400, 'A autorização para atualizações pelo WhatsApp é inválida.');
+    }
     $street = textoPedidoOnline($data['endereco_logradouro'] ?? null, 'logradouro', 160);
     $streetNumber = textoPedidoOnline($data['endereco_numero'] ?? null, 'número', 30);
     $complement = textoPedidoOnline($data['endereco_complemento'] ?? '', 'complemento', 120, false);
@@ -253,10 +257,16 @@ try {
         'SELECT COUNT(DISTINCT COLUMN_NAME) FROM information_schema.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE()
            AND TABLE_NAME = ?
-           AND COLUMN_NAME IN (?, ?)'
+           AND COLUMN_NAME IN (?, ?, ?, ?)'
     );
-    $stmt->execute(['pedidos_online', 'idempotency_key', 'whatsapp_destino']);
-    $orderColumnsReady = (int) $stmt->fetchColumn() === 2;
+    $stmt->execute([
+        'pedidos_online',
+        'idempotency_key',
+        'whatsapp_destino',
+        'aceita_atualizacoes_whatsapp',
+        'aceita_atualizacoes_whatsapp_em'
+    ]);
+    $orderColumnsReady = (int) $stmt->fetchColumn() === 4;
     $stmt = $db->prepare(
         'SELECT COUNT(DISTINCT TABLE_NAME) FROM information_schema.TABLES
          WHERE TABLE_SCHEMA = DATABASE()
@@ -422,6 +432,8 @@ try {
         'status' => 'AGUARDANDO_CONFIRMACAO',
         'cliente_nome' => $customerName,
         'cliente_telefone' => $customerPhone,
+        'aceita_atualizacoes_whatsapp' => $whatsappUpdatesOptIn ? 1 : 0,
+        'aceita_atualizacoes_whatsapp_em' => $whatsappUpdatesOptIn ? date('Y-m-d H:i:s') : null,
         'endereco_logradouro' => $street,
         'endereco_numero' => $streetNumber,
         'endereco_complemento' => $complement === '' ? null : $complement,
@@ -437,11 +449,13 @@ try {
     $stmt = $db->prepare(
         'INSERT INTO pedidos_online
             (protocolo, idempotency_key, whatsapp_destino, status, cliente_nome, cliente_telefone,
+             aceita_atualizacoes_whatsapp, aceita_atualizacoes_whatsapp_em,
              endereco_logradouro, endereco_numero, endereco_complemento, endereco_bairro,
              endereco_referencia, forma_pagamento, troco_para, subtotal, taxa_entrega, total,
              observacoes)
          VALUES
             (:protocolo, :idempotency_key, :whatsapp_destino, :status, :cliente_nome, :cliente_telefone,
+             :aceita_atualizacoes_whatsapp, :aceita_atualizacoes_whatsapp_em,
              :endereco_logradouro, :endereco_numero, :endereco_complemento, :endereco_bairro,
              :endereco_referencia, :forma_pagamento, :troco_para, :subtotal, :taxa_entrega, :total,
              :observacoes)'

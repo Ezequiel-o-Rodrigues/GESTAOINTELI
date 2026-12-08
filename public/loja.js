@@ -218,6 +218,7 @@
             idempotency_key: config.idempotencyKey,
             cliente_nome: fields.get('cliente_nome'),
             cliente_telefone: fields.get('cliente_telefone'),
+            aceita_atualizacoes_whatsapp: fields.get('aceita_atualizacoes_whatsapp') === '1',
             endereco_logradouro: fields.get('endereco_logradouro'),
             endereco_numero: fields.get('endereco_numero'),
             endereco_complemento: fields.get('endereco_complemento'),
