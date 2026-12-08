@@ -38,6 +38,7 @@
     const btnZoomOut  = document.getElementById('btnZoomOut');
     const btnZoomReset= document.getElementById('btnZoomReset');
     const btnNovaMesa = document.getElementById('btnNovaMesaEditor');
+    const btnExcluirMesaModal = document.getElementById('btnExcluirMesaModal');
     const statusEl    = document.getElementById('layoutStatus');
     const toolBtns    = document.querySelectorAll('[data-tool]');
 
@@ -92,7 +93,10 @@
                 texto: d.texto || '', cor: d.cor || '#94a3b8'
             }));
 
-            ambientes = [...new Set(mesas.map(m => m.ambiente))];
+            ambientes = [...new Set([
+                ...mesas.map(m => m.ambiente),
+                ...decoracoes.map(d => d.ambiente)
+            ])];
             if (!ambientes.length) ambientes = ['Salão Principal'];
             if (!ambienteAtivo || !ambientes.includes(ambienteAtivo)) ambienteAtivo = ambientes[0];
 
@@ -120,6 +124,9 @@
         const t = `translate(${panX}px,${panY}px) scale(${zoom})`;
         canvas.style.transform = svgLayer.style.transform = t;
         canvas.style.transformOrigin = svgLayer.style.transformOrigin = '0 0';
+        canvasWrap.style.setProperty('--le-grid-size', `${SNAP * zoom}px`);
+        canvasWrap.style.setProperty('--le-grid-x', `${panX}px`);
+        canvasWrap.style.setProperty('--le-grid-y', `${panY}px`);
     }
 
     /* ── render mesas ── */
@@ -132,7 +139,6 @@
             el.dataset.id = mesa.id;
             el.innerHTML = `<span class="le-mesa-num">${mesa.numero}</span><span class="le-mesa-status">${mesa.ocupada ? 'Ocupada' : 'Livre'}</span>`;
             el.addEventListener('pointerdown', onMesaPointerDown);
-            el.addEventListener('dblclick', () => { if (ferramenta === 'select') abrirModalMesa(mesa); });
             canvas.appendChild(el);
         });
         renderDecoracoes();
@@ -162,6 +168,7 @@
                     x1: dec.x1, y1: dec.y1, x2: dec.x2, y2: dec.y2,
                     stroke: 'transparent', 'stroke-width': 16
                 });
+                hit.classList.add('le-dec-hit');
                 hit.style.cursor = 'move';
                 hit.addEventListener('pointerdown', e => onDecPointerDown(e, dec, 'move'));
                 svgLayer.appendChild(hit);
@@ -283,32 +290,36 @@
         selDec = null; renderDecoracoes();
         const el = e.currentTarget;
         const mesa = mesas.find(m => m.id === parseInt(el.dataset.id));
-        if (!mesa || mesa.ocupada) return;
+        if (!mesa) return;
         el.setPointerCapture(e.pointerId);
         const r = canvasWrap.getBoundingClientRect();
         const offX = (e.clientX - r.left - panX) / zoom - mesa.x;
         const offY = (e.clientY - r.top  - panY) / zoom - mesa.y;
-        dragging = { el, mesa, offX, offY, moved: false };
+        dragging = { el, mesa, offX, offY, moved: false, canMove: !mesa.ocupada };
         el.addEventListener('pointermove', onMesaMove);
         el.addEventListener('pointerup',   onMesaUp);
     }
 
     function onMesaMove(e) {
-        if (!dragging) return;
+        if (!dragging || !dragging.canMove) return;
         const r = canvasWrap.getBoundingClientRect();
-        dragging.mesa.x = Math.max(0, snap((e.clientX - r.left - panX) / zoom - dragging.offX));
-        dragging.mesa.y = Math.max(0, snap((e.clientY - r.top  - panY) / zoom - dragging.offY));
+        const x = Math.max(0, snap((e.clientX - r.left - panX) / zoom - dragging.offX));
+        const y = Math.max(0, snap((e.clientY - r.top  - panY) / zoom - dragging.offY));
+        dragging.moved = dragging.moved || x !== dragging.mesa.x || y !== dragging.mesa.y;
+        dragging.mesa.x = x;
+        dragging.mesa.y = y;
         dragging.el.style.left = dragging.mesa.x + 'px';
         dragging.el.style.top  = dragging.mesa.y + 'px';
-        dragging.moved = true;
     }
 
     function onMesaUp() {
         if (!dragging) return;
-        dragging.el.removeEventListener('pointermove', onMesaMove);
-        dragging.el.removeEventListener('pointerup',   onMesaUp);
-        if (dragging.moved) marcarAlterado();
+        const { el, mesa, moved } = dragging;
+        el.removeEventListener('pointermove', onMesaMove);
+        el.removeEventListener('pointerup', onMesaUp);
         dragging = null;
+        if (moved) marcarAlterado();
+        else abrirModalMesa(mesa);
     }
 
     /* ── pan + draw ── */
@@ -423,6 +434,7 @@
         try {
             const payload = {
                 mesas: mesas.map(m => ({ id: m.id, posicao_x: m.x, posicao_y: m.y, formato: m.formato, largura: m.largura, altura: m.altura })),
+                ambientes: ambientes,
                 decoracoes: decoracoes.map(d => ({ ambiente: d.ambiente, tipo: d.tipo, x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, texto: d.texto, cor: d.cor }))
             };
             const r = await fetch(salvarLayoutUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(payload) });
@@ -452,6 +464,7 @@
         document.getElementById('mesa_y').value        = mesa ? mesa.y : 0;
         document.getElementById('mesa_erro').hidden    = true;
         document.getElementById('mesaModalTitle').textContent = mesa ? 'Editar mesa' : 'Nova mesa';
+        btnExcluirMesaModal.hidden = !mesa;
         new bootstrap.Modal(document.getElementById('mesaModal')).show();
     };
 
@@ -484,9 +497,15 @@
             const r = await fetch(deletarMesaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify({ id }) });
             const d = await r.json();
             if (!r.ok || !d.success) throw new Error(d.message || 'Não foi possível excluir.');
+            bootstrap.Modal.getInstance(document.getElementById('mesaModal'))?.hide();
             await carregarMesas();
         } catch (e) { alert(e.message); }
     };
+
+    btnExcluirMesaModal && btnExcluirMesaModal.addEventListener('click', () => {
+        const id = parseInt(document.getElementById('mesa_id').value);
+        if (id) window.excluirMesa(id);
+    });
 
     /* ── cards da lista de mesas ── */
     function renderTabela() {

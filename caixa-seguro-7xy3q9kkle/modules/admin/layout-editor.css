@@ -77,6 +77,11 @@
     height: 520px;
     overflow: hidden;
     background: #f1f5f9;
+    background-image:
+        linear-gradient(to right, #e2e8f0 1px, transparent 1px),
+        linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
+    background-size: var(--le-grid-size, 20px) var(--le-grid-size, 20px);
+    background-position: var(--le-grid-x, 0) var(--le-grid-y, 0);
     cursor: grab;
     border-bottom: 1px solid #e2e8f0;
 }
@@ -107,6 +112,10 @@
 .le-dec-texto {
     pointer-events: all;
     cursor: move;
+}
+
+.le-dec-hit {
+    pointer-events: stroke;
 }
 
 .le-dec-linha:hover { stroke-opacity: 0.6; }
@@ -308,10 +317,7 @@
 
 /* grade de fundo */
 .le-grid {
-    background-image:
-        linear-gradient(to right,  #e2e8f0 1px, transparent 1px),
-        linear-gradient(to bottom, #e2e8f0 1px, transparent 1px);
-    background-size: 20px 20px;
+    background: transparent;
 }
 
 /* mesas */
@@ -389,6 +395,10 @@ html.dark-theme .le-canvas-wrap {
 }
 
 html.dark-theme .le-grid {
+    background: transparent;
+}
+
+html.dark-theme .le-canvas-wrap {
     background-image:
         linear-gradient(to right, #263449 1px, transparent 1px),
         linear-gradient(to bottom, #263449 1px, transparent 1px);

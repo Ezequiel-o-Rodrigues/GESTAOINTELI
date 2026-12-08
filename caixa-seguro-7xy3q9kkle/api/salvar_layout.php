@@ -50,11 +50,21 @@ try {
 
     // Salvar decorações (linhas e textos) por ambiente
     if (isset($data['decoracoes']) && is_array($data['decoracoes'])) {
-        // Apaga as decorações dos ambientes enviados e reinsere
-        $ambientesEnviados = array_unique(array_map(
-            fn($d) => substr(trim((string)($d['ambiente'] ?? 'Salão Principal')), 0, 50),
-            $data['decoracoes']
-        ));
+        // A lista de ambientes também inclui os que ficaram sem decorações.
+        $ambientesEnviados = [];
+        if (isset($data['ambientes']) && is_array($data['ambientes'])) {
+            foreach ($data['ambientes'] as $ambiente) {
+                if (!is_string($ambiente)) continue;
+                $ambiente = substr(trim($ambiente), 0, 50);
+                if ($ambiente !== '') $ambientesEnviados[] = $ambiente;
+            }
+        }
+        foreach ($data['decoracoes'] as $decoracao) {
+            if (!is_array($decoracao)) continue;
+            $ambiente = substr(trim((string)($decoracao['ambiente'] ?? 'Salão Principal')), 0, 50);
+            if ($ambiente !== '') $ambientesEnviados[] = $ambiente;
+        }
+        $ambientesEnviados = array_values(array_unique($ambientesEnviados));
         if ($ambientesEnviados) {
             $placeholders = implode(',', array_fill(0, count($ambientesEnviados), '?'));
             $db->prepare("DELETE FROM layout_decoracoes WHERE ambiente IN ($placeholders)")

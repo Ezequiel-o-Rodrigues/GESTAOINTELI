@@ -1772,7 +1772,7 @@ function definirTituloGarcom(texto, icone) {
     <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
         <div>
             <h5 class="card-title mb-1"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Editor de Layout do Salão</h5>
-            <p class="text-muted small mb-0">Arraste as mesas para posicioná-las. Clique em uma mesa para editar. Salve ao terminar.</p>
+            <p class="text-muted small mb-0">Arraste as mesas para posicioná-las ou clique para editar e excluir. Salve o layout ao terminar.</p>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <form method="POST" class="d-flex align-items-center gap-2 mb-0">
@@ -1888,6 +1888,9 @@ function definirTituloGarcom(texto, icone) {
                 <p id="mesa_erro" class="text-danger mt-2" hidden></p>
             </div>
             <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger me-auto" id="btnExcluirMesaModal" hidden>
+                    <i class="bi bi-trash" aria-hidden="true"></i> Excluir mesa
+                </button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-primary" onclick="salvarMesa()">Salvar mesa</button>
             </div>
