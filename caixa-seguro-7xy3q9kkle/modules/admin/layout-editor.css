@@ -126,10 +126,6 @@
     cursor: pointer;
 }
 
-.le-svg .le-dec-action > * {
-    pointer-events: none;
-}
-
 .le-dec-action:focus rect {
     stroke: #0f172a;
     stroke-width: 2;
