@@ -286,9 +286,13 @@ Para enviar os itens à cozinha, selecione a comanda no caixa e use **Tickets de
 
 ### Notificações de status pela Evolution API
 
-Em **Administração > Delivery online**, informe a URL HTTPS da Evolution API, o nome da instância e a chave da API. A chave fica armazenada no servidor, não é exibida novamente no formulário e não deve ser compartilhada; proteja também o acesso ao banco e aos backups. Use **Enviar teste** para validar a conexão e o número do destinatário antes de ativar as notificações.
+Em **Administração > Delivery online**, informe a URL base da Evolution API, o nome da instância e a chave da API. Em desenvolvimento local, `http://localhost:8080` e `http://host.docker.internal:8080` são aceitos; em produção, use HTTPS. HTTP é bloqueado para hosts públicos. A chave fica armazenada no servidor, não é exibida novamente no formulário e não deve ser compartilhada; proteja também o acesso ao banco e aos backups. Use **Enviar teste** para validar a conexão e o número do destinatário antes de ativar as notificações.
 
-Com a integração ativada, o sistema envia mensagens quando o pedido é confirmado, recusado, marcado como pronto, sai para entrega ou é marcado como entregue. Se o provedor estiver indisponível, a atualização do pedido continua; o caixa apresenta um aviso e permite tentar enviar a notificação novamente. A resposta aceita pela Evolution API não confirma entrega ou leitura da mensagem; isso exigiria configurar webhooks de status. A extensão cURL do PHP precisa estar habilitada no servidor.
+O endereço `localhost` é resolvido pela máquina/contêiner onde o PHP está executando. Se o PHP estiver em outro contêiner Docker, use um endereço alcançável por ele, como `host.docker.internal` quando disponível.
+
+Use **Verificar conexão da instância** para consultar `connectionState`. Para parear o WhatsApp e escanear o QR, use o Evolution Manager da instância. Com as notificações ativadas, o sistema envia mensagens quando o pedido é confirmado, recusado, marcado como pronto, sai para entrega ou é marcado como entregue. Se o provedor estiver indisponível, a atualização do pedido continua; o caixa apresenta um aviso e permite tentar enviar a notificação novamente. A resposta aceita pela Evolution API não confirma entrega ou leitura da mensagem; isso exigiria configurar webhooks de status. A extensão cURL do PHP precisa estar habilitada no servidor.
+
+Para acompanhar conexão e QR no painel, informe em **Origem do sistema acessível pelo contêiner Evolution** o esquema, host e porta que o contêiner consegue alcançar (por exemplo, `http://172.18.128.1:8000`) e clique em **Configurar webhook**. O sistema monta o caminho real de `api/evolution_webhook.php`, cria um token aleatório e autentica o callback com esse token na URL; a Evolution recebe apenas os eventos `CONNECTION_UPDATE` e `QRCODE_UPDATED`. O QR temporário é exibido somente na área administrativa. Não use `localhost` nesse campo: dentro do contêiner, ele apontaria para o próprio contêiner, não para o servidor PHP.
 
 ## Custo opcional de produto nos relatórios
 

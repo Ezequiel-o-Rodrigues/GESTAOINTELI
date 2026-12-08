@@ -27,6 +27,10 @@ $evolutionBaseUrl = '';
 $evolutionInstance = '';
 $evolutionEnabled = false;
 $evolutionApiKeyConfigured = false;
+$evolutionWebhookBaseUrl = '';
+$evolutionConnectionState = '';
+$evolutionQrCode = null;
+$evolutionStateUpdatedAt = '';
 
 try {
     $database = new Database();
@@ -39,6 +43,10 @@ try {
     $evolutionInstance = $evolutionConfig['instance'];
     $evolutionEnabled = $evolutionConfig['enabled'];
     $evolutionApiKeyConfigured = $evolutionConfig['api_key'] !== '';
+    $evolutionWebhookBaseUrl = $evolutionConfig['webhook_base_url'];
+    $evolutionConnectionState = $evolutionConfig['connection_state'];
+    $evolutionQrCode = normalizarQrPngEvolution($evolutionConfig['qr_code']);
+    $evolutionStateUpdatedAt = $evolutionConfig['state_updated_at'];
 
     $stmt = $db->prepare(
         'SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -185,6 +193,72 @@ try {
                 true
             );
             $_SESSION['ecommerce_sucesso'] = 'Mensagem de teste enviada pelo WhatsApp.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'check_evolution_state') {
+            $connection = consultarEstadoEvolution($db);
+            gravarConfiguracaoEvolution(
+                $db,
+                'delivery_evolution_connection_state',
+                $connection['state'],
+                'Último estado de conexão consultado na Evolution API'
+            );
+            gravarConfiguracaoEvolution(
+                $db,
+                'delivery_evolution_state_updated_at',
+                date('Y-m-d H:i:s'),
+                'Horário da última consulta de conexão da Evolution API'
+            );
+            if ($connection['state'] === 'open' || $connection['state'] === 'close' || $connection['state'] === 'closed') {
+                gravarConfiguracaoEvolution(
+                    $db,
+                    'delivery_evolution_qr_code',
+                    '',
+                    'QR temporário da instância Evolution'
+                );
+            }
+            $_SESSION['ecommerce_sucesso'] = $connection['state'] === 'open'
+                ? 'Instância Evolution conectada.'
+                : 'Evolution API respondeu. Estado da instância: ' . $connection['state'] . '.';
+            header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
+            exit;
+        }
+
+        if ($action === 'configure_evolution_webhook') {
+            $callbackInput = $_POST['evolution_webhook_base_url'] ?? null;
+            if (!is_string($callbackInput)) {
+                throw new RuntimeException('Informe o endereço base do callback do Evolution.');
+            }
+            $callbackBase = validarBaseCallbackEvolution($callbackInput);
+            $currentConfig = carregarConfiguracaoEvolution($db);
+            $webhookToken = $currentConfig['webhook_token'] !== ''
+                ? $currentConfig['webhook_token']
+                : bin2hex(random_bytes(32));
+            $apiUrl = PathConfig::api('evolution_webhook.php');
+            $apiPath = parse_url($apiUrl, PHP_URL_PATH);
+            if (!is_string($apiPath) || $apiPath === '') {
+                throw new RuntimeException('Não foi possível determinar o caminho do callback.');
+            }
+
+            $db->beginTransaction();
+            gravarConfiguracaoEvolution(
+                $db,
+                'delivery_evolution_webhook_base_url',
+                $callbackBase,
+                'Origem acessível pelo contêiner Evolution para callbacks'
+            );
+            gravarConfiguracaoEvolution(
+                $db,
+                'delivery_evolution_webhook_token',
+                $webhookToken,
+                'Token de autenticação dos callbacks da Evolution API'
+            );
+            $db->commit();
+
+            configurarWebhookConexaoEvolution($db, $callbackBase, $apiPath, $webhookToken);
+            $_SESSION['ecommerce_sucesso'] = 'Webhook de conexão e QR configurado na instância Evolution.';
             header('Location: ' . PathConfig::modules('admin/ecommerce.php'));
             exit;
         }
@@ -531,10 +605,11 @@ require_once __DIR__ . '/../../includes/header.php';
                     <input type="hidden" name="action" value="save_evolution_config">
                     <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
                     <div class="col-md-7">
-                        <label class="form-label" for="evolutionBaseUrl">URL HTTPS da Evolution API</label>
+                        <label class="form-label" for="evolutionBaseUrl">URL base da Evolution API</label>
                         <input class="form-control" id="evolutionBaseUrl" name="evolution_base_url" type="url"
-                               placeholder="https://evolution.exemplo.com" maxlength="500" required
+                               placeholder="https://evolution.exemplo.com ou http://localhost:8080" maxlength="500" required
                                value="<?= htmlspecialchars($evolutionBaseUrl, ENT_QUOTES, 'UTF-8') ?>">
+                        <div class="form-text">HTTP é aceito somente para localhost e host.docker.internal no ambiente local.</div>
                     </div>
                     <div class="col-md-5">
                         <label class="form-label" for="evolutionInstance">Nome da instância</label>
@@ -577,6 +652,52 @@ require_once __DIR__ . '/../../includes/header.php';
                         </button>
                     </div>
                 </form>
+                <form method="POST" class="mt-3">
+                    <input type="hidden" name="action" value="check_evolution_state">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <button class="btn btn-outline-secondary" type="submit">
+                        <i class="bi bi-activity" aria-hidden="true"></i> Verificar conexão da instância
+                    </button>
+                </form>
+                <?php if ($evolutionConnectionState !== ''): ?>
+                    <p class="mt-3 mb-1">
+                        Estado reportado: <strong><?= htmlspecialchars($evolutionConnectionState, ENT_QUOTES, 'UTF-8') ?></strong>
+                        <?php if ($evolutionStateUpdatedAt !== ''): ?>
+                            <span class="text-muted">· <?= htmlspecialchars($evolutionStateUpdatedAt, ENT_QUOTES, 'UTF-8') ?></span>
+                        <?php endif; ?>
+                    </p>
+                <?php endif; ?>
+                <?php if (is_string($evolutionQrCode) && $evolutionQrCode !== ''): ?>
+                    <div class="mt-3">
+                        <p class="mb-2">QR temporário recebido pelo webhook:</p>
+                        <img src="data:image/png;base64,<?= htmlspecialchars($evolutionQrCode, ENT_QUOTES, 'UTF-8') ?>"
+                             alt="QR temporário para parear o WhatsApp"
+                             class="img-thumbnail" width="240" height="240">
+                    </div>
+                <?php endif; ?>
+                <hr>
+                <p class="text-muted">Para receber atualizações da instância, o Evolution precisa alcançar o servidor PHP pela rede Docker.</p>
+                <form method="POST" class="row g-3 align-items-end">
+                    <input type="hidden" name="action" value="configure_evolution_webhook">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_admin_user'], ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="col-md-8">
+                        <label class="form-label" for="evolutionWebhookBaseUrl">Origem do sistema acessível pelo contêiner Evolution</label>
+                        <input class="form-control" id="evolutionWebhookBaseUrl" name="evolution_webhook_base_url"
+                               type="url" maxlength="500" required
+                               placeholder="http://172.18.128.1:8000"
+                               value="<?= htmlspecialchars($evolutionWebhookBaseUrl, ENT_QUOTES, 'UTF-8') ?>">
+                        <div class="form-text">Informe somente esquema, host e porta; o caminho da API é montado pelo sistema.</div>
+                    </div>
+                    <div class="col-md-4">
+                        <button class="btn btn-outline-primary w-100" type="submit">
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Configurar webhook
+                        </button>
+                    </div>
+                </form>
+                <?php if ($evolutionBaseUrl !== ''): ?>
+                    <a class="btn btn-link px-0 mt-2" href="<?= htmlspecialchars(rtrim($evolutionBaseUrl, '/') . '/manager', ENT_QUOTES, 'UTF-8') ?>"
+                       target="_blank" rel="noopener noreferrer">Abrir Evolution Manager para parear/ler o QR</a>
+                <?php endif; ?>
             </div>
         </section>
 
