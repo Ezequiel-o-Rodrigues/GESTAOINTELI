@@ -292,6 +292,8 @@ Crie e aprove no WhatsApp Manager um template Utility chamado `delivery_order_st
 
 No checkout, o cliente pode autorizar separadamente as atualizações do pedido pelo WhatsApp; sem essa autorização, o sistema não envia mensagens de status. O texto informa o nome do restaurante e a autorização é registrada com data/hora. A Meta exige opt-in e templates aprovados para mensagens fora da janela de atendimento de 24 horas. A atualização do pedido no caixa não é revertida se a Meta recusar o envio; o operador recebe um aviso e pode tentar novamente. Uma resposta de aceitação da API confirma apenas que a mensagem foi aceita para processamento, não que foi entregue ou lida.
 
+Consulte [GUIA_CONFIGURACAO_META_WHATSAPP.md](./GUIA_CONFIGURACAO_META_WHATSAPP.md) para as etapas detalhadas de configuração, migração, teste e diagnóstico.
+
 ## Custo opcional de produto nos relatórios
 
 Para cadastrar custo unitário opcional e habilitar a estimativa de margem bruta, faça backup e execute `migracao_custo_produto.sql` no banco do sistema de caixa. Produtos existentes permanecem com custo vazio; o preenchimento não é obrigatório. A matriz calcula margem e classificação somente para produtos com custo informado e aplica o custo atual do cadastro também a períodos históricos. O cálculo não representa lucro líquido e não inclui impostos, taxas, mão de obra ou ficha técnica.
